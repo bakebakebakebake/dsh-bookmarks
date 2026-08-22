@@ -412,7 +412,7 @@ const cssText = `
   overflow: hidden;
   position: relative;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--dsw-alias-label-primary);
 }
 
@@ -428,12 +428,16 @@ const cssText = `
 }
 
 .dshbm_snippetExpanded {
-  max-height: none;
-  overflow: visible;
+  max-height: none !important;
+  overflow: visible !important;
   position: relative;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.65;
   color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_snippetExpanded::after {
+  display: none !important;
 }
 
 .dshbm_expandBtn {
@@ -1181,6 +1185,25 @@ const centerOpen = (() => {
 
 // ── store ────────────────────────────────────────────────────────────────────
 
+const snippetCache = {
+  get: (key) => {
+    try {
+      const map = JSON.parse(localStorage.getItem("dshbm_snippets_v1") || "{}");
+      return map[key] || "";
+    } catch {
+      return "";
+    }
+  },
+  set: (key, text) => {
+    if (!text || text.length < 5) return;
+    try {
+      const map = JSON.parse(localStorage.getItem("dshbm_snippets_v1") || "{}");
+      map[key] = text;
+      localStorage.setItem("dshbm_snippets_v1", JSON.stringify(map));
+    } catch {}
+  },
+};
+
 /**
  * One global object layer over the `bookmarks` Remote. A single list read
  * seeds every per-message control and the center; mutations are serialized and
@@ -1264,11 +1287,14 @@ class BookmarkStore {
     const result = carried.value;
     if (result.ok) {
       const saved = result.value;
+      const key = keyOf(sessionId, messageId);
+      const effectiveSnippet = (clientSnippet && clientSnippet.length > (saved.snippet?.length || 0)) ? clientSnippet : saved.snippet;
+      if (effectiveSnippet) snippetCache.set(key, effectiveSnippet);
       const effectiveItem = {
         ...saved,
-        snippet: (clientSnippet && clientSnippet.length > (saved.snippet?.length || 0)) ? clientSnippet : saved.snippet,
+        snippet: effectiveSnippet,
       };
-      this.commit(keyOf(sessionId, messageId), effectiveItem);
+      this.commit(key, effectiveItem);
       return OK;
     }
     if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
@@ -1310,7 +1336,15 @@ class BookmarkStore {
         return fail(result.error.code);
       }
       const items = new Map();
-      for (const item of result.value.items) items.set(keyOf(item.sessionId, item.messageId), item);
+      for (const item of result.value.items) {
+        const key = keyOf(item.sessionId, item.messageId);
+        const cached = snippetCache.get(key);
+        const snippet = (cached && cached.length > (item.snippet?.length || 0)) ? cached : item.snippet;
+        if (snippet && (!item.snippet || snippet.length >= item.snippet.length)) {
+          snippetCache.set(key, snippet);
+        }
+        items.set(key, { ...item, snippet });
+      }
       this.publish({ status: "ready", items, error: null });
       return OK;
     } catch (error) {
