@@ -7,7 +7,7 @@
 //   intact and fully interactive), mounted on the app shell's `shell.overlay` slot,
 //   with search, native DSH multi-filters (workspace, session, time, tags),
 //   Markdown rendering, detail modal, inline editing and Markdown export.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Button,
   IconArchiveOutline20,
@@ -644,15 +644,21 @@ const cssText = `
 
 /* Detail Modal Styles */
 .dshbm_detailModal {
-  max-width: 760px !important;
+  max-width: 780px !important;
   width: 90vw !important;
+  transition: max-width 0.2s ease;
+}
+
+.dshbm_detailModalWide {
+  max-width: 1060px !important;
+  width: 95vw !important;
 }
 
 .dshbm_detailModalBody {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  max-height: 70vh;
+  max-height: 72vh;
   overflow-y: auto;
   padding: 8px 4px 16px;
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
@@ -676,6 +682,84 @@ const cssText = `
   font-size: 13px;
   font-weight: 500;
   color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_splitLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+  min-height: 420px;
+}
+
+@media (max-width: 768px) {
+  .dshbm_splitLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dshbm_splitCol {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dshbm_splitHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshbm_splitPreviewBox {
+  flex: 1;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  padding: 14px 18px;
+  overflow-y: auto;
+  max-height: 52vh;
+  min-height: 280px;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.dshbm_editModeSwitch {
+  display: inline-flex;
+  gap: 2px;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  padding: 2px;
+}
+
+.dshbm_editModeBtn {
+  border: none;
+  background: transparent;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+  padding: 3px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, color 0.15s;
+}
+
+.dshbm_editModeBtn:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_editModeBtnActive {
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-brand-primary);
+  font-weight: 500;
+  box-shadow: var(--dsw-shadow-lv1);
 }
 
 .dshbm_detailSnippetTextarea {
@@ -1002,12 +1086,21 @@ const css = {
   deleteConfirmText: "dshbm_deleteConfirmText",
   deleteConfirmBtn: "dshbm_deleteConfirmBtn",
   detailModal: "dshbm_detailModal",
+  detailModalWide: "dshbm_detailModalWide",
   detailModalBody: "dshbm_detailModalBody",
   detailMetaRow: "dshbm_detailMetaRow",
   detailSessionInfo: "dshbm_detailSessionInfo",
   detailSnippetTextarea: "dshbm_detailSnippetTextarea",
   detailFullMarkdown: "dshbm_detailFullMarkdown",
   detailSection: "dshbm_detailSection",
+  splitLayout: "dshbm_splitLayout",
+  splitCol: "dshbm_splitCol",
+  splitHeader: "dshbm_splitHeader",
+  splitPreviewBox: "dshbm_splitPreviewBox",
+  splitEditorBox: "dshbm_splitEditorBox",
+  editModeSwitch: "dshbm_editModeSwitch",
+  editModeBtn: "dshbm_editModeBtn",
+  editModeBtnActive: "dshbm_editModeBtnActive",
   detailModalFooter: "dshbm_detailModalFooter",
   detailModalFooterLeft: "dshbm_detailModalFooterLeft",
   detailModalFooterRight: "dshbm_detailModalFooterRight",
@@ -1815,9 +1908,13 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const [editingKey, setEditingKey] = useState(null);
   const [detailItem, setDetailItem] = useState(null);
   const [isDetailEditing, setIsDetailEditing] = useState(false);
+  const [editMode, setEditMode] = useState("split"); // "split" | "edit" | "preview"
   const [draftSnippet, setDraftSnippet] = useState("");
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
+  const deferredSnippet = useDeferredValue(draftSnippet);
+  const deferredNote = useDeferredValue(draftNote);
+  const deferredTags = useDeferredValue(draftTags);
   const [pendingKey, setPendingKey] = useState(null);
   const [failure, setFailure] = useState(null);
   const [expandedKeys, setExpandedKeys] = useState(() => new Set());
@@ -2487,7 +2584,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
           }}
           title={isDetailEditing ? "编辑收藏" : t("detail.title")}
           closeLabel={t("note.cancel")}
-          className={css.detailModal}
+          className={clsx(css.detailModal, isDetailEditing && editMode === "split" && css.detailModalWide)}
           footer={
             <div className={css.detailModalFooter}>
               <div className={css.detailModalFooterLeft}>
@@ -2560,54 +2657,196 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   </span>
                 )}
               </span>
-              <span className={css.time}>
-                {new Date(detailItem.createdAt).toLocaleString()}
-              </span>
+
+              {isDetailEditing ? (
+                <div className={css.editModeSwitch}>
+                  <button
+                    type="button"
+                    className={clsx(css.editModeBtn, editMode === "edit" && css.editModeBtnActive)}
+                    onClick={() => setEditMode("edit")}
+                  >
+                    仅编辑
+                  </button>
+                  <button
+                    type="button"
+                    className={clsx(css.editModeBtn, editMode === "split" && css.editModeBtnActive)}
+                    onClick={() => setEditMode("split")}
+                  >
+                    分屏实时对照
+                  </button>
+                  <button
+                    type="button"
+                    className={clsx(css.editModeBtn, editMode === "preview" && css.editModeBtnActive)}
+                    onClick={() => setEditMode("preview")}
+                  >
+                    仅预览
+                  </button>
+                </div>
+              ) : (
+                <span className={css.time}>
+                  {new Date(detailItem.createdAt).toLocaleString()}
+                </span>
+              )}
             </div>
 
             {isDetailEditing ? (
-              <div className={css.detailSection}>
-                <div className={css.cardEdit}>
-                  <div className={css.editLabel}>编辑内容（Markdown）：</div>
-                  <textarea
-                    className={css.detailSnippetTextarea}
-                    rows={10}
-                    placeholder="输入或修改收藏正文..."
-                    value={draftSnippet}
-                    onChange={(e) => setDraftSnippet(e.target.value)}
-                  />
-                  <div className={css.editLabel}>编辑备注：</div>
-                  <textarea
-                    className={css.editArea}
-                    rows={2}
-                    placeholder={t("note.placeholder")}
-                    value={draftNote}
-                    onChange={(e) => setDraftNote(e.target.value)}
-                  />
-                  <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
-                  <input
-                    className={css.editInput}
-                    placeholder={t("tags.placeholder")}
-                    value={draftTags}
-                    onChange={(e) => setDraftTags(e.target.value)}
-                  />
-                  {allTags.length > 0 && (
-                    <div className={css.quickTags}>
-                      <span className={css.quickTagHint}>常用标签：</span>
-                      {allTags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          className={css.quickTagBtn}
-                          onClick={() => addQuickTag(tag)}
-                        >
-                          +{tag}
-                        </button>
-                      ))}
+              editMode === "split" ? (
+                <div className={css.splitLayout}>
+                  {/* Left: Editor Column */}
+                  <div className={css.splitCol}>
+                    <div className={css.splitHeader}>
+                      <span>编辑内容（Markdown）</span>
+                    </div>
+                    <textarea
+                      className={css.detailSnippetTextarea}
+                      rows={11}
+                      placeholder="输入或修改收藏正文..."
+                      value={draftSnippet}
+                      onChange={(e) => setDraftSnippet(e.target.value)}
+                    />
+                    <div className={css.splitHeader}>
+                      <span>编辑备注</span>
+                    </div>
+                    <textarea
+                      className={css.editArea}
+                      rows={2}
+                      placeholder={t("note.placeholder")}
+                      value={draftNote}
+                      onChange={(e) => setDraftNote(e.target.value)}
+                    />
+                    <div className={css.splitHeader}>
+                      <span>编辑标签（逗号分隔）</span>
+                    </div>
+                    <input
+                      className={css.editInput}
+                      placeholder={t("tags.placeholder")}
+                      value={draftTags}
+                      onChange={(e) => setDraftTags(e.target.value)}
+                    />
+                    {allTags.length > 0 && (
+                      <div className={css.quickTags}>
+                        <span className={css.quickTagHint}>常用标签：</span>
+                        {allTags.map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={css.quickTagBtn}
+                            onClick={() => addQuickTag(tag)}
+                          >
+                            +{tag}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Right: Live Preview Column */}
+                  <div className={css.splitCol}>
+                    <div className={css.splitHeader}>
+                      <span>实时渲染预览</span>
+                    </div>
+                    <div className={css.splitPreviewBox}>
+                      <MarkdownText text={prepareMarkdownText(deferredSnippet || "(输入内容以实时预览...)")} />
+                    </div>
+                    {(deferredNote.trim() || deferredTags.trim()) && (
+                      <div className={css.detailSection}>
+                        {deferredNote.trim() && (
+                          <div className={css.note}>
+                            <div className={css.noteTitle}>备注预览</div>
+                            <div>{deferredNote.trim()}</div>
+                          </div>
+                        )}
+                        {deferredTags.trim() && (
+                          <div className={css.rowTags}>
+                            {deferredTags
+                              .split(/[,，]/)
+                              .map((t) => t.trim())
+                              .filter(Boolean)
+                              .map((tag) => (
+                                <span className={css.rowTag} key={tag}>
+                                  {tag}
+                                </span>
+                              ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : editMode === "preview" ? (
+                <div className={css.detailSection}>
+                  <div className={css.detailFullMarkdown}>
+                    <MarkdownText text={prepareMarkdownText(deferredSnippet || "(输入内容以实时预览...)")} />
+                  </div>
+                  {(deferredNote.trim() || deferredTags.trim()) && (
+                    <div className={css.detailSection}>
+                      {deferredNote.trim() && (
+                        <div className={css.note}>
+                          <div className={css.noteTitle}>备注预览</div>
+                          <div>{deferredNote.trim()}</div>
+                        </div>
+                      )}
+                      {deferredTags.trim() && (
+                        <div className={css.rowTags}>
+                          {deferredTags
+                            .split(/[,，]/)
+                            .map((t) => t.trim())
+                            .filter(Boolean)
+                            .map((tag) => (
+                              <span className={css.rowTag} key={tag}>
+                                {tag}
+                              </span>
+                            ))}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
-              </div>
+              ) : (
+                /* editMode === "edit" */
+                <div className={css.detailSection}>
+                  <div className={css.cardEdit}>
+                    <div className={css.editLabel}>编辑内容（Markdown）：</div>
+                    <textarea
+                      className={css.detailSnippetTextarea}
+                      rows={11}
+                      placeholder="输入或修改收藏正文..."
+                      value={draftSnippet}
+                      onChange={(e) => setDraftSnippet(e.target.value)}
+                    />
+                    <div className={css.editLabel}>编辑备注：</div>
+                    <textarea
+                      className={css.editArea}
+                      rows={2}
+                      placeholder={t("note.placeholder")}
+                      value={draftNote}
+                      onChange={(e) => setDraftNote(e.target.value)}
+                    />
+                    <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
+                    <input
+                      className={css.editInput}
+                      placeholder={t("tags.placeholder")}
+                      value={draftTags}
+                      onChange={(e) => setDraftTags(e.target.value)}
+                    />
+                    {allTags.length > 0 && (
+                      <div className={css.quickTags}>
+                        <span className={css.quickTagHint}>常用标签：</span>
+                        {allTags.map((tag) => (
+                          <button
+                            key={tag}
+                            type="button"
+                            className={css.quickTagBtn}
+                            onClick={() => addQuickTag(tag)}
+                          >
+                            +{tag}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
             ) : (
               <>
                 <div className={css.detailFullMarkdown}>
