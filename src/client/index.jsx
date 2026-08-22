@@ -392,6 +392,12 @@ const cssText = `
   color: var(--dsw-alias-label-tertiary);
 }
 
+div[class*="footerActions"] {
+  flex-wrap: wrap !important;
+  align-items: center;
+  gap: 2px;
+}
+
 .dshbm_footerAction {
   position: relative;
   color: var(--dsw-alias-label-secondary);
@@ -399,13 +405,14 @@ const cssText = `
   background: transparent;
   border: none;
   border-radius: 8px;
-  padding: 6px;
+  padding: 6px 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: inherit;
   font-size: 13px;
   line-height: 18px;
+  flex-shrink: 0;
 }
 
 .dshbm_footerAction:hover {
@@ -415,6 +422,7 @@ const cssText = `
 
 .dshbm_footerLabel {
   font-size: 13px;
+  white-space: nowrap;
 }
 
 .dshbm_actionWrap {
