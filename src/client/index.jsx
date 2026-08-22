@@ -417,6 +417,12 @@ const cssText = `
   text-overflow: ellipsis;
 }
 
+.dshbm_actionWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .dshbm_action {
   width: 28px;
   height: 28px;
@@ -447,12 +453,15 @@ const cssText = `
 }
 
 .dshbm_msgEditor {
-  margin-top: 8px;
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
   padding: 12px;
   background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
-  box-shadow: var(--dsw-shadow-lv2);
+  box-shadow: var(--dsw-shadow-lv3);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -507,6 +516,7 @@ const css = {
   footerActive: "dshbm_footerActive",
   footerRail: "dshbm_footerRail",
   footerLabel: "dshbm_footerLabel",
+  actionWrap: "dshbm_actionWrap",
   action: "dshbm_action",
   actionActive: "dshbm_actionActive",
   msgEditor: "dshbm_msgEditor",
@@ -536,7 +546,7 @@ const zh = {
   "note.cancel": "取消",
   "tags.placeholder": "添加标签，用逗号分隔（可选）",
   "tags.aria": "收藏标签",
-  "center.title": "收藏中心",
+  "center.title": "收藏",
   "center.back": "返回",
   "center.empty": "还没有收藏。在 AI 回复下方点击归档图标即可收藏。",
   "center.search": "搜索收藏内容、备注或标签…",
@@ -831,9 +841,9 @@ class BookmarkStore {
 // ── UI components ────────────────────────────────────────────────────────────
 
 /** Per-message action button + note popover editor in the assistant action strip. */
-function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, hooks, t }) {
-  const store = hooks.bookmarks;
-  const view = useSyncExternalStore(store.subscribe, store.getSnapshot);
+function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, useBookmarks, t }) {
+  const item = useBookmarks((view) => view.items.get(keyOf(sessionId, messageId)));
+  const loadFailed = useBookmarks((view) => view.status === "cold" && view.error !== null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
@@ -841,6 +851,8 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
   const [failure, setFailure] = useState(null);
   const seeded = useRef(false);
   const alive = useRef(true);
+  const triggerRef = useRef(null);
+  const panelRef = useRef(null);
 
   useEffect(() => {
     alive.current = true;
@@ -855,8 +867,23 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
     ensure();
   }, [ensure]);
 
-  const item = view.items.get(keyOf(sessionId, messageId));
-  const loadFailed = view.status === "cold" && view.error !== null;
+  useEffect(() => {
+    if (!editorOpen) return;
+    const onPointerDown = (e) => {
+      if (triggerRef.current?.contains(e.target)) return;
+      if (panelRef.current?.contains(e.target)) return;
+      setEditorOpen(false);
+    };
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setEditorOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [editorOpen]);
 
   const settle = useCallback(
     (result) => {
@@ -882,7 +909,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
     }
     setPending(true);
     setFailure(null);
-    bookmark(sessionId, messageId).then((result) => {
+    bookmark(messageId).then((result) => {
       settle(result);
       if (result.ok && alive.current) {
         setDraftNote("");
@@ -890,7 +917,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
         setEditorOpen(true);
       }
     });
-  }, [bookmark, editorOpen, item, messageId, sessionId, settle]);
+  }, [bookmark, editorOpen, item, messageId, settle]);
 
   const onSave = useCallback(() => {
     setPending(true);
@@ -900,26 +927,27 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
       .split(/[,，]/)
       .map((tag) => tag.trim())
       .filter(Boolean);
-    update(sessionId, messageId, note, tags).then((result) => {
+    update(messageId, note, tags).then((result) => {
       settle(result);
       if (result.ok && alive.current) setEditorOpen(false);
     });
-  }, [draftNote, draftTags, messageId, sessionId, settle, update]);
+  }, [draftNote, draftTags, messageId, settle, update]);
 
   const onDelete = useCallback(() => {
     setPending(true);
     setFailure(null);
-    remove(sessionId, messageId).then((result) => {
+    remove(messageId).then((result) => {
       settle(result);
       if (result.ok && alive.current) setEditorOpen(false);
     });
-  }, [messageId, remove, sessionId, settle]);
+  }, [messageId, remove, settle]);
 
   const label = item === void 0 ? t("action.bookmark") : t("action.edit");
   return (
-    <>
+    <div className={css.actionWrap}>
       <Tooltip label={label} side="bottom">
         <button
+          ref={triggerRef}
           type="button"
           className={clsx(css.action, item !== void 0 && css.actionActive)}
           aria-label={label}
@@ -933,7 +961,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
         </button>
       </Tooltip>
       {item !== void 0 && editorOpen && (
-        <div className={css.msgEditor}>
+        <div ref={panelRef} className={css.msgEditor}>
           <textarea
             className={css.editArea}
             aria-label={t("note.aria")}
@@ -988,7 +1016,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
           {failure}
         </span>
       )}
-    </>
+    </div>
   );
 }
 
@@ -1003,14 +1031,14 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
     ensure();
   }, [ensure]);
 
-  const title = t("center.title");
+  const label = t("center.title");
 
   return (
-    <Tooltip label={title} disabled={wide} delayMs={500}>
+    <Tooltip label={label} disabled={wide} delayMs={500}>
       <button
         type="button"
         className={clsx(css.footerAction, !wide && css.footerRail, open && css.footerActive)}
-        aria-label={title}
+        aria-label={label}
         aria-pressed={open}
         onClick={() => {
           seed();
@@ -1018,7 +1046,7 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
         }}
       >
         <IconArchiveOutline20 size={wide ? 16 : 18} />
-        {wide && <span className={css.footerLabel}>{title}</span>}
+        {wide && <span className={css.footerLabel}>{label}</span>}
       </button>
     </Tooltip>
   );
@@ -1434,12 +1462,13 @@ async function apply(ctx) {
         id: "bookmark",
         order: 20,
         locale: NS,
-        inject: () => ({
+        inject: (sessionId) => ({
+          sessionId,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
-          bookmark: (sessionId, messageId) => store.bookmark(sessionId, messageId),
-          update: (sessionId, messageId, note, tags) => store.update(sessionId, messageId, note, tags),
-          remove: (sessionId, messageId) => store.remove(sessionId, messageId),
+          bookmark: (msgId) => store.bookmark(sessionId, msgId),
+          update: (msgId, note, tags) => store.update(sessionId, msgId, note, tags),
+          remove: (msgId) => store.remove(sessionId, msgId),
         }),
       },
       BookmarkAction,
