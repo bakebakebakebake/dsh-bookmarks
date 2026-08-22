@@ -2210,8 +2210,7 @@ function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBloc
                   }}
                 />
                 <div className={css.blockHint}>
-                  <span>💡 源码语法实时高亮中 · 按 Cmd/Ctrl+Enter 或点击空白处完成</span>
-                  <div style={{ display: "inline-flex", gap: "6px" }}>
+                  <div style={{ marginLeft: "auto", display: "inline-flex", gap: "6px" }}>
                     <button
                       type="button"
                       className={css.addBlockBtn}
@@ -3069,11 +3068,6 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
             {isDetailEditing ? (
               <div className={css.detailSection}>
                 <div className={css.typoraEditorCard}>
-                  <div className={css.splitHeader}>
-                    <span>即时渲染编辑</span>
-                    <span className={css.time}>💡 点击任意标题、段落、代码块直接就地修改</span>
-                  </div>
-
                   <TyporaLiveEditor
                     blocks={blocks}
                     onBlocksChange={handleBlocksChange}
@@ -3082,8 +3076,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   />
 
                   <div className={css.typoraStatusBar}>
-                    <span>字数统计: {joinMarkdownBlocks(blocks).length} 字符 · {blocks.length} 个段落</span>
-                    <span>就地即时编辑模式</span>
+                    <span>{joinMarkdownBlocks(blocks).length} 字符 · {blocks.length} 个段落</span>
                   </div>
 
                   <div className={css.editLabel}>编辑备注：</div>
