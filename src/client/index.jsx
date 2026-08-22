@@ -560,7 +560,21 @@ button[class*="trigger"]:hover, .VOzbGW_trigger:hover {
 }
 
 .dshbm_actionActive {
-  color: var(--dsw-alias-brand-primary);
+  color: #81858d;
+}
+
+.dshbm_actionActive:hover {
+  color: #81858d;
+}
+
+body[data-ds-dark-theme] .dshbm_actionActive,
+[data-ds-dark-theme] .dshbm_actionActive {
+  color: #adb2b9;
+}
+
+body[data-ds-dark-theme] .dshbm_actionActive:hover,
+[data-ds-dark-theme] .dshbm_actionActive:hover {
+  color: #adb2b9;
 }
 
 .dshbm_msgEditor {
