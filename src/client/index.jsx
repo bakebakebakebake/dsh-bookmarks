@@ -5,7 +5,8 @@
 //   an inline note/tags editor.
 // - A bookmark center positioned on the right of the sidebar (leaving the sidebar
 //   intact and fully interactive), mounted on the app shell's `shell.overlay` slot,
-//   with search, tag filters, session jump, inline editing and Markdown export.
+//   with search, multi-dimensional filters (workspace, session, time, tags),
+//   Markdown rendering, session jump, inline editing and Markdown export.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Button,
@@ -19,9 +20,11 @@ import {
   IconCopyOutline16,
   IconDownloadOutline16,
   IconEditOutline16,
-  IconRightUpOutline16,
+  IconFolderOpenOutline16,
+  IconRightUpOutline14,
   IconSearchOutline16,
   IconTrashOutline16,
+  MarkdownText,
   Pill,
   Tooltip,
 } from "@deepseek-ai/dsh-client-ui-primitives";
@@ -159,7 +162,7 @@ const cssText = `
 .dshbm_body {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 32px 48px;
+  padding: 20px 32px 48px;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -172,29 +175,36 @@ const cssText = `
   max-width: 860px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .dshbm_toolbar {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .dshbm_toolbarRow {
   display: flex;
-  gap: 12px;
+  gap: 10px;
   align-items: center;
+}
+
+.dshbm_filterRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
 }
 
 .dshbm_searchWrap {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 12px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
   flex: 1;
   transition: border-color 0.15s;
@@ -253,11 +263,11 @@ const cssText = `
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.dshbm_sortSelect {
-  height: 36px;
-  padding: 0 10px;
+.dshbm_select {
+  height: 32px;
+  padding: 0 8px;
   border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--dsw-alias-bg-layer-1);
   color: var(--dsw-alias-label-primary);
   font-size: 12px;
@@ -265,6 +275,13 @@ const cssText = `
   outline: none;
   cursor: pointer;
   flex-shrink: 0;
+  max-width: 170px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dshbm_select:focus {
+  border-color: var(--dsw-alias-brand-primary);
 }
 
 .dshbm_tags {
@@ -277,13 +294,13 @@ const cssText = `
 .dshbm_list {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
 }
 
 .dshbm_card {
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 14px;
-  padding: 16px 20px;
+  padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -302,7 +319,7 @@ const cssText = `
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-bottom: 4px;
+  padding-bottom: 6px;
   border-bottom: 1px solid var(--dsw-alias-border-l1);
 }
 
@@ -320,7 +337,7 @@ const cssText = `
   text-decoration: none;
   transition: background 0.15s, color 0.15s;
   min-width: 0;
-  max-width: 70%;
+  max-width: 80%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -331,45 +348,89 @@ const cssText = `
   color: var(--dsw-alias-label-primary);
 }
 
-.dshbm_snippetClamped {
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--dsw-alias-label-primary);
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
+.dshbm_sessionTitleText {
   overflow: hidden;
-  word-break: break-word;
-  font-family: inherit;
-  white-space: pre-wrap;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dshbm_sessionIcon {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshbm_jumpSmallIcon {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
+  opacity: 0.8;
+  margin-left: 2px;
+}
+
+.dshbm_cardSession:hover .dshbm_jumpSmallIcon {
+  color: var(--dsw-alias-brand-primary);
+  opacity: 1;
+}
+
+.dshbm_workspaceBadge {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 4px;
+  padding: 0 5px;
+  line-height: 16px;
+  flex-shrink: 0;
+  font-family: var(--ds-font-family-code, monospace);
+}
+
+.dshbm_snippetWrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.dshbm_snippetClamped {
+  max-height: 130px;
+  overflow: hidden;
+  position: relative;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_snippetClamped::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  background: linear-gradient(180deg, transparent, var(--dsw-alias-bg-layer-1));
+  pointer-events: none;
 }
 
 .dshbm_snippetExpanded {
+  max-height: none;
+  overflow: visible;
+  position: relative;
   font-size: 14px;
-  line-height: 1.65;
+  line-height: 1.6;
   color: var(--dsw-alias-label-primary);
-  word-break: break-word;
-  font-family: inherit;
-  white-space: pre-wrap;
 }
 
 .dshbm_expandBtn {
-  background: transparent;
-  border: none;
-  padding: 2px 0;
-  color: var(--dsw-alias-brand-primary);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
   align-self: flex-start;
-  margin-top: -4px;
+  margin-top: 2px;
+  font-size: 12px !important;
+  color: var(--dsw-alias-brand-primary) !important;
+  padding: 2px 8px !important;
+  height: 26px !important;
 }
 
 .dshbm_expandBtn:hover {
-  text-decoration: underline;
+  background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 .dshbm_note {
@@ -510,6 +571,7 @@ const cssText = `
   border-radius: 6px;
   padding: 1px 6px;
   cursor: pointer;
+  font-family: inherit;
 }
 
 .dshbm_quickTagBtn:hover {
@@ -785,17 +847,23 @@ const css = {
   inner: "dshbm_inner",
   toolbar: "dshbm_toolbar",
   toolbarRow: "dshbm_toolbarRow",
+  filterRow: "dshbm_filterRow",
   searchWrap: "dshbm_searchWrap",
   searchIcon: "dshbm_searchIcon",
   searchInput: "dshbm_searchInput",
   searchKeyHint: "dshbm_searchKeyHint",
   searchClear: "dshbm_searchClear",
-  sortSelect: "dshbm_sortSelect",
+  select: "dshbm_select",
   tags: "dshbm_tags",
   list: "dshbm_list",
   card: "dshbm_card",
   cardHead: "dshbm_cardHead",
   cardSession: "dshbm_cardSession",
+  sessionTitleText: "dshbm_sessionTitleText",
+  sessionIcon: "dshbm_sessionIcon",
+  jumpSmallIcon: "dshbm_jumpSmallIcon",
+  workspaceBadge: "dshbm_workspaceBadge",
+  snippetWrap: "dshbm_snippetWrap",
   snippetClamped: "dshbm_snippetClamped",
   snippetExpanded: "dshbm_snippetExpanded",
   expandBtn: "dshbm_expandBtn",
@@ -846,7 +914,7 @@ const zh = {
   "action.remove": "取消收藏",
   "action.edit": "编辑收藏",
   "action.delete": "删除",
-  "action.jump": "跳转到会话",
+  "action.jump": "跳转会话",
   "note.placeholder": "添加收藏备注（可选）",
   "note.aria": "收藏备注",
   "note.save": "保存",
@@ -866,12 +934,17 @@ const zh = {
   "center.copied": "已复制",
   "center.expand": "展开全文",
   "center.collapse": "收起全文",
-  "center.sortNewest": "最新收藏",
-  "center.sortOldest": "最早收藏",
-  "center.session": "所属会话",
+  "center.sortNewest": "最新优先",
+  "center.sortOldest": "最早优先",
+  "center.filterWorkspaceAll": "全部工作目录",
+  "center.filterSessionAll": "全部会话",
+  "center.filterTimeAll": "全部时间",
+  "center.filterTimeToday": "今天",
+  "center.filterTimeWeek": "近 7 天",
+  "center.filterTimeMonth": "近 30 天",
   "center.confirmDelete": "确认删除此收藏？",
   "center.confirm": "确定",
-  "center.clearFilters": "清空筛选条件",
+  "center.clearFilters": "清空筛选",
   "export.exportedAt": "导出时间",
   "export.session": "会话",
   "export.tags": "标签",
@@ -912,7 +985,12 @@ const en = {
   "center.collapse": "Collapse",
   "center.sortNewest": "Newest first",
   "center.sortOldest": "Oldest first",
-  "center.session": "Session",
+  "center.filterWorkspaceAll": "All Workspaces",
+  "center.filterSessionAll": "All Sessions",
+  "center.filterTimeAll": "All Time",
+  "center.filterTimeToday": "Today",
+  "center.filterTimeWeek": "Last 7 Days",
+  "center.filterTimeMonth": "Last 30 Days",
   "center.confirmDelete": "Delete this bookmark?",
   "center.confirm": "Confirm",
   "center.clearFilters": "Clear filters",
@@ -1398,13 +1476,51 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
   );
 }
 
+/** Renders snippet with MarkdownText and robust expand/collapse support. */
+function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
+  const contentRef = useRef(null);
+  const [canExpand, setCanExpand] = useState(false);
+
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    const hasOverflow = el.scrollHeight > 135 || (snippet && (snippet.length > 140 || snippet.includes("\n")));
+    setCanExpand(hasOverflow);
+  }, [snippet]);
+
+  return (
+    <div className={css.snippetWrap}>
+      <div
+        ref={contentRef}
+        className={isExpanded ? css.snippetExpanded : css.snippetClamped}
+      >
+        <MarkdownText text={snippet} />
+      </div>
+      {canExpand && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className={css.expandBtn}
+          icon={isExpanded ? <IconChevronUpOutline14 size={12} /> : <IconChevronDownOutline14 size={12} />}
+          onClick={onToggleExpand}
+        >
+          {isExpanded ? t("center.collapse") : t("center.expand")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** Generate markdown export content. */
-function generateMarkdown(items, getSessionTitle) {
+function generateMarkdown(items, getSessionInfo) {
   const lines = ["# DSH 收藏导出", "", `> 导出时间: ${new Date().toLocaleString()}`, ""];
   for (const item of items) {
-    const sessionTitle = getSessionTitle?.(item.sessionId) || `会话 ${item.sessionId.slice(0, 8)}`;
+    const info = getSessionInfo?.(item.sessionId);
+    const sessionTitle = info?.title || `会话 ${item.sessionId.slice(0, 8)}`;
+    const cwd = info?.cwd || "";
     lines.push("---", "");
     lines.push(`### 会话: ${sessionTitle}`, "");
+    if (cwd) lines.push(`*工作目录:* \`${cwd}\``, "");
     if (item.tags && item.tags.length > 0) lines.push(`**标签:** ${item.tags.map((tag) => `\`${tag}\``).join(" ")}`, "");
     if (item.note) lines.push(`> **备注:** ${item.note}`, "");
     if (item.snippet) lines.push(item.snippet, "");
@@ -1414,7 +1530,7 @@ function generateMarkdown(items, getSessionTitle) {
 }
 
 /** shell.overlay entry: renders the standalone center only while it is open. */
-function BookmarkCenterEntry({ ensure, remove, update, jumpTo, getSessionTitle, useBookmarks, t }) {
+function BookmarkCenterEntry({ ensure, remove, update, jumpTo, getSessionInfo, useBookmarks, t }) {
   const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
@@ -1432,17 +1548,20 @@ function BookmarkCenterEntry({ ensure, remove, update, jumpTo, getSessionTitle, 
       remove={remove}
       update={update}
       jumpTo={jumpTo}
-      getSessionTitle={getSessionTitle}
+      getSessionInfo={getSessionInfo}
       onClose={() => centerOpen.set(false)}
     />
   );
 }
 
 /** The standalone bookmark center, positioned to the right of the sidebar. */
-function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitle, onClose }) {
+function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo, onClose }) {
   const [sidebarWidth, setSidebarWidth] = useState(280);
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState(null);
+  const [workspaceFilter, setWorkspaceFilter] = useState("all");
+  const [sessionFilter, setSessionFilter] = useState("all");
+  const [timeFilter, setTimeFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
   const [editingKey, setEditingKey] = useState(null);
   const [draftNote, setDraftNote] = useState("");
@@ -1492,8 +1611,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
         onClose();
         return;
       }
-      // Press '/' to focus search input if not currently in an editable field
-      if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
+      if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
         event.preventDefault();
         searchInputRef.current?.focus();
       }
@@ -1504,10 +1622,36 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
 
   const items = useMemo(() => [...view.items.values()], [view]);
 
+  // Extract unique workspaces
+  const workspaces = useMemo(() => {
+    const map = new Map();
+    for (const item of items) {
+      const info = getSessionInfo?.(item.sessionId);
+      const cwd = info?.cwd || "";
+      if (cwd) {
+        const name = cwd.split("/").filter(Boolean).pop() || cwd;
+        map.set(cwd, name);
+      }
+    }
+    return [...map.entries()].map(([path, name]) => ({ path, name }));
+  }, [items, getSessionInfo]);
+
+  // Extract unique sessions
+  const sessions = useMemo(() => {
+    const map = new Map();
+    for (const item of items) {
+      const info = getSessionInfo?.(item.sessionId);
+      const title = info?.title || `会话 ${item.sessionId.slice(0, 8)}`;
+      map.set(item.sessionId, title);
+    }
+    return [...map.entries()].map(([id, title]) => ({ id, title }));
+  }, [items, getSessionInfo]);
+
+  // Tag counts
   const tagCounts = useMemo(() => {
     const counts = new Map();
     for (const item of items) {
-      for (const tag of item.tags) {
+      for (const tag of item.tags || []) {
         counts.set(tag, (counts.get(tag) || 0) + 1);
       }
     }
@@ -1524,11 +1668,31 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const now = Date.now();
+    const startOfToday = new Date().setHours(0, 0, 0, 0);
+
     const result = items.filter((item) => {
-      if (tagFilter !== null && !item.tags.includes(tagFilter)) return false;
+      // Tag filter
+      if (tagFilter !== null && !item.tags?.includes(tagFilter)) return false;
+
+      const info = getSessionInfo?.(item.sessionId);
+      const cwd = info?.cwd || "";
+      const sessionTitle = info?.title || "";
+
+      // Workspace filter
+      if (workspaceFilter !== "all" && cwd !== workspaceFilter) return false;
+
+      // Session filter
+      if (sessionFilter !== "all" && item.sessionId !== sessionFilter) return false;
+
+      // Time filter
+      if (timeFilter === "today" && item.createdAt < startOfToday) return false;
+      if (timeFilter === "week" && item.createdAt < now - 7 * 86400 * 1000) return false;
+      if (timeFilter === "month" && item.createdAt < now - 30 * 86400 * 1000) return false;
+
+      // Query filter
       if (q === "") return true;
-      const sessionTitle = (getSessionTitle?.(item.sessionId) || "").toLowerCase();
-      const text = `${item.snippet} ${item.note ?? ""} ${item.tags.join(" ")} ${item.sessionId} ${sessionTitle}`.toLowerCase();
+      const text = `${item.snippet} ${item.note ?? ""} ${item.tags?.join(" ")} ${item.sessionId} ${sessionTitle} ${cwd}`.toLowerCase();
       return text.includes(q);
     });
 
@@ -1536,7 +1700,17 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
       if (sortOrder === "newest") return b.createdAt - a.createdAt;
       return a.createdAt - b.createdAt;
     });
-  }, [items, query, tagFilter, sortOrder, getSessionTitle]);
+  }, [items, query, tagFilter, workspaceFilter, sessionFilter, timeFilter, sortOrder, getSessionInfo]);
+
+  const hasActiveFilters = query !== "" || tagFilter !== null || workspaceFilter !== "all" || sessionFilter !== "all" || timeFilter !== "all";
+
+  const clearAllFilters = () => {
+    setQuery("");
+    setTagFilter(null);
+    setWorkspaceFilter("all");
+    setSessionFilter("all");
+    setTimeFilter("all");
+  };
 
   const toggleExpand = (key) => {
     setExpandedKeys((prev) => {
@@ -1559,7 +1733,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
 
   const copyAllMarkdown = async () => {
     try {
-      const text = generateMarkdown(items, getSessionTitle);
+      const text = generateMarkdown(filtered, getSessionInfo);
       await navigator.clipboard.writeText(text);
       setCopiedAll(true);
       setTimeout(() => setCopiedAll(false), 2000);
@@ -1604,7 +1778,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
   };
 
   const exportMarkdown = () => {
-    const text = generateMarkdown(items, getSessionTitle);
+    const text = generateMarkdown(filtered, getSessionInfo);
     const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
@@ -1659,8 +1833,8 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
           <Button
             variant="outline"
             size="sm"
-            icon={copiedAll ? <IconCheckOutline14 /> : <IconCopyOutline16 />}
-            disabled={items.length === 0}
+            icon={copiedAll ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
+            disabled={filtered.length === 0}
             onClick={copyAllMarkdown}
           >
             {copiedAll ? t("center.copied") : t("center.copyAll")}
@@ -1668,8 +1842,8 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
           <Button
             variant="primary"
             size="sm"
-            icon={<IconDownloadOutline16 />}
-            disabled={items.length === 0}
+            icon={<IconDownloadOutline16 size={13} />}
+            disabled={filtered.length === 0}
             onClick={exportMarkdown}
           >
             {t("center.export")}
@@ -1678,7 +1852,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
             <Button
               variant="ghost"
               size="sm"
-              icon={<IconCloseOutline16 />}
+              icon={<IconCloseOutline16 size={14} />}
               onClick={onClose}
             />
           </Tooltip>
@@ -1691,7 +1865,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
             <div className={css.toolbarRow}>
               <div className={css.searchWrap}>
                 <span className={css.searchIcon}>
-                  <IconSearchOutline16 />
+                  <IconSearchOutline16 size={14} />
                 </span>
                 <input
                   ref={searchInputRef}
@@ -1711,19 +1885,76 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                     onClick={() => setQuery("")}
                     aria-label="Clear search"
                   >
-                    <IconCloseOutline16 size={14} />
+                    <IconCloseOutline16 size={13} />
                   </button>
                 )}
               </div>
+            </div>
+
+            <div className={css.filterRow}>
+              {workspaces.length > 0 && (
+                <select
+                  className={css.select}
+                  value={workspaceFilter}
+                  onChange={(e) => setWorkspaceFilter(e.target.value)}
+                  title="按工作目录筛选"
+                >
+                  <option value="all">{t("center.filterWorkspaceAll")}</option>
+                  {workspaces.map(({ path, name }) => (
+                    <option key={path} value={path}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {sessions.length > 0 && (
+                <select
+                  className={css.select}
+                  value={sessionFilter}
+                  onChange={(e) => setSessionFilter(e.target.value)}
+                  title="按会话筛选"
+                >
+                  <option value="all">{t("center.filterSessionAll")}</option>
+                  {sessions.map(({ id, title }) => (
+                    <option key={id} value={id}>
+                      {title}
+                    </option>
+                  ))}
+                </select>
+              )}
 
               <select
-                className={css.sortSelect}
+                className={css.select}
+                value={timeFilter}
+                onChange={(e) => setTimeFilter(e.target.value)}
+                title="按时间筛选"
+              >
+                <option value="all">{t("center.filterTimeAll")}</option>
+                <option value="today">{t("center.filterTimeToday")}</option>
+                <option value="week">{t("center.filterTimeWeek")}</option>
+                <option value="month">{t("center.filterTimeMonth")}</option>
+              </select>
+
+              <select
+                className={css.select}
                 value={sortOrder}
                 onChange={(e) => setSortOrder(e.target.value)}
+                title="排序方式"
               >
                 <option value="newest">{t("center.sortNewest")}</option>
                 <option value="oldest">{t("center.sortOldest")}</option>
               </select>
+
+              {hasActiveFilters && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearAllFilters}
+                >
+                  {t("center.clearFilters")}
+                </Button>
+              )}
             </div>
 
             {allTags.length > 0 && (
@@ -1762,14 +1993,11 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
             {items.length > 0 && filtered.length === 0 && (
               <div className={css.empty}>
                 <span>{t("center.noResults")}</span>
-                {(query !== "" || tagFilter !== null) && (
+                {hasActiveFilters && (
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => {
-                      setQuery("");
-                      setTagFilter(null);
-                    }}
+                    onClick={clearAllFilters}
                   >
                     {t("center.clearFilters")}
                   </Button>
@@ -1783,8 +2011,10 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
               const isExpanded = expandedKeys.has(key);
               const isCopied = copiedKey === key;
               const isConfirmingDelete = deleteConfirmKey === key;
-              const sessionTitle = getSessionTitle?.(item.sessionId) || `会话 ${item.sessionId.slice(0, 8)}`;
-              const isLongText = (item.snippet?.length || 0) > 160 || (item.snippet?.split("\n").length || 0) > 3;
+              const info = getSessionInfo?.(item.sessionId);
+              const sessionTitle = info?.title || `会话 ${item.sessionId.slice(0, 8)}`;
+              const cwd = info?.cwd || "";
+              const workspaceName = cwd ? cwd.split("/").filter(Boolean).pop() || cwd : "";
 
               return (
                 <div className={css.card} key={key}>
@@ -1794,7 +2024,14 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                         className={css.cardSession}
                         onClick={() => jumpTo(item.sessionId)}
                       >
-                        💬 {sessionTitle}
+                        <IconFolderOpenOutline16 size={13} className={css.sessionIcon} />
+                        <span className={css.sessionTitleText}>{sessionTitle}</span>
+                        {workspaceName && (
+                          <span className={css.workspaceBadge} title={cwd}>
+                            {workspaceName}
+                          </span>
+                        )}
+                        <IconRightUpOutline14 size={11} className={css.jumpSmallIcon} />
                       </span>
                     </Tooltip>
                     <span className={css.time}>
@@ -1803,28 +2040,12 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                   </div>
 
                   {item.snippet && (
-                    <>
-                      <div className={isExpanded ? css.snippetExpanded : css.snippetClamped}>
-                        {item.snippet}
-                      </div>
-                      {isLongText && (
-                        <button
-                          type="button"
-                          className={css.expandBtn}
-                          onClick={() => toggleExpand(key)}
-                        >
-                          {isExpanded ? (
-                            <>
-                              {t("center.collapse")} <IconChevronUpOutline14 size={12} />
-                            </>
-                          ) : (
-                            <>
-                              {t("center.expand")} <IconChevronDownOutline14 size={12} />
-                            </>
-                          )}
-                        </button>
-                      )}
-                    </>
+                    <BookmarkContent
+                      snippet={item.snippet}
+                      isExpanded={isExpanded}
+                      onToggleExpand={() => toggleExpand(key)}
+                      t={t}
+                    />
                   )}
 
                   {item.note && !isEditing && (
@@ -1891,7 +2112,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
 
                   <div className={css.meta}>
                     <div className={css.metaLeft}>
-                      {item.tags.length > 0 && (
+                      {item.tags?.length > 0 && (
                         <div className={css.rowTags}>
                           {item.tags.map((tag) => (
                             <span className={css.rowTag} key={tag}>
@@ -1908,7 +2129,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                           <Button
                             variant="ghost"
                             size="sm"
-                            icon={isCopied ? <IconCheckOutline14 /> : <IconCopyOutline16 />}
+                            icon={isCopied ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
                             onClick={() => copyContent(key, item.snippet)}
                           >
                             {isCopied ? t("center.copied") : t("center.copy")}
@@ -1919,7 +2140,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                           <Button
                             variant="ghost"
                             size="sm"
-                            icon={<IconRightUpOutline16 />}
+                            icon={<IconRightUpOutline14 size={12} />}
                             onClick={() => jumpTo(item.sessionId)}
                           >
                             {t("action.jump")}
@@ -1930,7 +2151,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                           <Button
                             variant="ghost"
                             size="sm"
-                            icon={<IconEditOutline16 />}
+                            icon={<IconEditOutline16 size={13} />}
                             onClick={() => startEdit(item)}
                           >
                             {t("action.edit")}
@@ -1962,7 +2183,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitl
                             <Button
                               variant="ghost"
                               size="sm"
-                              icon={<IconTrashOutline16 />}
+                              icon={<IconTrashOutline16 size={13} />}
                               className={css.dangerHover}
                               disabled={isPending}
                               onClick={() => setDeleteConfirmKey(key)}
@@ -2087,11 +2308,18 @@ async function apply(ctx) {
             centerOpen.set(false);
             ctx.sessions.open(sessionId);
           },
-          getSessionTitle: (sessionId) => {
+          getSessionInfo: (sessionId) => {
             try {
-              return ctx.sessions?.list?.getSnapshot?.()?.byId?.[sessionId]?.title;
+              const snapshot = ctx.sessions?.list?.getSnapshot?.()?.byId?.[sessionId];
+              return {
+                title: snapshot?.title || `会话 ${sessionId.slice(0, 8)}`,
+                cwd: snapshot?.cwd || "",
+              };
             } catch {
-              return undefined;
+              return {
+                title: `会话 ${sessionId.slice(0, 8)}`,
+                cwd: "",
+              };
             }
           },
         }),
