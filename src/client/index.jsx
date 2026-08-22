@@ -392,20 +392,73 @@ const cssText = `
   color: var(--dsw-alias-label-tertiary);
 }
 
-div[class*="footerActions"] {
+div[class*="footArea"] {
+  display: flex !important;
+  flex-direction: row !important;
   flex-wrap: wrap !important;
-  align-items: center;
-  gap: 2px;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+div[class*="footerActions"] {
+  display: contents !important;
+}
+
+div[class*="settingsArea"] {
+  width: auto !important;
+  flex: none !important;
+  order: 1 !important;
+}
+
+.dsu-widget, [class*="dsu-widget"] {
+  width: 100% !important;
+  order: 0 !important;
+  margin-bottom: 2px !important;
+}
+
+button[class*="trigger"], .VOzbGW_trigger {
+  width: auto !important;
+  height: 32px !important;
+  padding: 4px 8px !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  gap: 6px !important;
+  color: var(--dsw-alias-label-primary) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+button[class*="trigger"]:hover, .VOzbGW_trigger:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
+
+.dyn-kbd-foot-btn {
+  order: 2 !important;
+  height: 32px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  font-size: 13px !important;
+  gap: 6px !important;
+  color: var(--dsw-alias-label-primary) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+}
+
+.dyn-kbd-foot-btn:hover {
+  background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 .dshbm_footerAction {
+  order: 3 !important;
   position: relative;
-  color: var(--dsw-alias-label-secondary);
+  height: 32px;
+  color: var(--dsw-alias-label-primary);
   cursor: pointer;
   background: transparent;
   border: none;
   border-radius: 8px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -413,10 +466,11 @@ div[class*="footerActions"] {
   font-size: 13px;
   line-height: 18px;
   flex-shrink: 0;
+  transition: background 0.15s, color 0.15s;
 }
 
 .dshbm_footerAction:hover {
-  background: var(--dsw-alias-bg-layer-1);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
