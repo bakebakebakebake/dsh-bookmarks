@@ -1639,16 +1639,19 @@ function generateMarkdown(items, getSessionInfo) {
 }
 
 /** shell.overlay entry: renders the standalone center only while it is open. */
-function BookmarkCenterEntry({ ensure, remove, update, jumpTo, getSessionInfo, useBookmarks, t }) {
+function BookmarkCenterEntry({ ensure, refresh, remove, update, jumpTo, getSessionInfo, useBookmarks, t }) {
   const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
   useEffect(() => {
-    if (open && !seeded.current) {
-      seeded.current = true;
-      ensure();
+    if (open) {
+      if (!seeded.current) {
+        seeded.current = true;
+        ensure();
+      }
+      refresh?.();
     }
-  }, [open, ensure]);
+  }, [open, ensure, refresh]);
   if (!open) return null;
   return (
     <BookmarkCenterOverlay
@@ -2575,6 +2578,7 @@ async function apply(ctx) {
         inject: () => ({
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
+          refresh: () => store.refresh(),
           update: (sessionId, messageId, note, tags) => store.update(sessionId, messageId, note, tags),
           remove: (sessionId, messageId) => store.remove(sessionId, messageId),
           jumpTo: (sessionId) => {
