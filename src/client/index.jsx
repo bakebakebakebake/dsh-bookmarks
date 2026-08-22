@@ -684,133 +684,6 @@ const cssText = `
   color: var(--dsw-alias-label-primary);
 }
 
-.dshbm_splitLayout {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  align-items: stretch;
-  min-height: 420px;
-}
-
-@media (max-width: 768px) {
-  .dshbm_splitLayout {
-    grid-template-columns: 1fr;
-  }
-}
-
-.dshbm_splitCol {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.dshbm_splitHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.dshbm_splitPreviewBox {
-  flex: 1;
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-1);
-  padding: 14px 18px;
-  overflow-y: auto;
-  max-height: 52vh;
-  min-height: 280px;
-  font-size: 14px;
-  line-height: 1.65;
-  color: var(--dsw-alias-label-primary);
-  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
-  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-}
-
-.dshbm_editModeSwitch {
-  display: inline-flex;
-  gap: 2px;
-  background: var(--dsw-alias-bg-layer-2);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 8px;
-  padding: 2px;
-}
-
-.dshbm_editModeBtn {
-  border: none;
-  background: transparent;
-  font-size: 12px;
-  color: var(--dsw-alias-label-secondary);
-  padding: 3px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.15s, color 0.15s;
-}
-
-.dshbm_editModeBtn:hover {
-  color: var(--dsw-alias-label-primary);
-}
-
-.dshbm_editModeBtnActive {
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-brand-primary);
-  font-weight: 500;
-  box-shadow: var(--dsw-shadow-lv1);
-}
-
-.dshbm_typoraToolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 6px 10px;
-  background: var(--dsw-alias-bg-layer-2);
-  border: 1px solid var(--dsw-alias-border-l1);
-  border-radius: 10px;
-}
-
-.dshbm_toolbarGroup {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-wrap: wrap;
-}
-
-.dshbm_toolBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 6px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  font-weight: 500;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.dshbm_toolBtn:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.dshbm_toolDivider {
-  width: 1px;
-  height: 16px;
-  background: var(--dsw-alias-border-l2);
-  margin: 0 4px;
-}
-
 .dshbm_typoraEditorCard {
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 12px;
@@ -824,15 +697,15 @@ const cssText = `
 .dshbm_liveDoc {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  min-height: 280px;
+  gap: 10px;
+  min-height: 240px;
 }
 
 .dshbm_liveBlockWrapper {
   position: relative;
   border-radius: 8px;
-  padding: 4px 6px;
-  margin: -4px -6px;
+  padding: 6px 8px;
+  margin: -2px -4px;
   transition: background 0.15s, box-shadow 0.15s;
   cursor: text;
 }
@@ -846,7 +719,7 @@ const cssText = `
   background: var(--dsw-alias-bg-layer-2);
   border-radius: 8px;
   box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
-  padding: 6px;
+  padding: 8px 10px;
 }
 
 .dshbm_blockTextarea {
@@ -866,7 +739,9 @@ const cssText = `
 .dshbm_blockHint {
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
-  margin-top: 4px;
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--dsw-alias-border-l1);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -878,6 +753,10 @@ const cssText = `
   font-size: 12px !important;
   color: var(--dsw-alias-label-secondary) !important;
   border: 1px dashed var(--dsw-alias-border-l2) !important;
+  border-radius: 8px !important;
+  padding: 4px 14px !important;
+  background: transparent !important;
+  cursor: pointer !important;
 }
 
 .dshbm_addBlockBtn:hover {
@@ -892,7 +771,37 @@ const cssText = `
   justify-content: space-between;
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
-  padding: 0 4px;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+/* Markdown Code Highlighting styling */
+.dshbm_liveDoc :global(pre),
+.dshbm_detailFullMarkdown :global(pre) {
+  margin: 10px 0;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: var(--dsw-alias-markdown-code-block, #181824);
+  border: 1px solid var(--dsw-alias-border-l1);
+  overflow-x: auto;
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.dshbm_liveDoc :global(code),
+.dshbm_detailFullMarkdown :global(code) {
+  font-family: var(--ds-font-family-code, monospace);
+}
+
+.dshbm_liveDoc :global(:not(pre) > code),
+.dshbm_detailFullMarkdown :global(:not(pre) > code) {
+  font-size: 12.5px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: var(--dsw-alias-markdown-inline-code, rgba(120, 120, 140, 0.15));
+  color: var(--dsw-alias-brand-primary);
+  border: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dshbm_detailSnippetTextarea {
@@ -2199,42 +2108,10 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const [editingKey, setEditingKey] = useState(null);
   const [detailItem, setDetailItem] = useState(null);
   const [isDetailEditing, setIsDetailEditing] = useState(false);
-  const [editMode, setEditMode] = useState("typora"); // "typora" | "split" | "source"
   const [blocks, setBlocks] = useState([]);
   const [activeBlockId, setActiveBlockId] = useState(null);
-  const [draftSnippet, setDraftSnippet] = useState("");
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
-  const deferredSnippet = useDeferredValue(draftSnippet);
-  const deferredNote = useDeferredValue(draftNote);
-  const deferredTags = useDeferredValue(draftTags);
-  const editorTextareaRef = useRef(null);
-
-  const applyFormat = (prefix, suffix = "") => {
-    if (editMode === "typora" && activeBlockId) {
-      setBlocks((prev) =>
-        prev.map((b) => {
-          if (b.id !== activeBlockId) return b;
-          return { ...b, text: prefix + (b.text || "文本") + suffix };
-        })
-      );
-      return;
-    }
-    const el = editorTextareaRef.current;
-    if (!el) return;
-    const start = el.selectionStart;
-    const end = el.selectionEnd;
-    const val = el.value;
-    const sel = val.slice(start, end);
-    const replacement = prefix + (sel || (suffix ? "文本" : "")) + suffix;
-    const nextVal = val.slice(0, start) + replacement + val.slice(end);
-    setDraftSnippet(nextVal);
-    setTimeout(() => {
-      el.focus();
-      const pos = start + prefix.length + (sel.length || (suffix ? 2 : 0));
-      el.setSelectionRange(pos, pos);
-    }, 0);
-  };
   const [pendingKey, setPendingKey] = useState(null);
   const [failure, setFailure] = useState(null);
   const [expandedKeys, setExpandedKeys] = useState(() => new Set());
@@ -2427,30 +2304,15 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     setFailure(null);
     setDetailItem(item);
     const initialText = prepareMarkdownText(item.snippet || "");
-    setDraftSnippet(initialText);
     setBlocks(splitMarkdownBlocks(initialText));
     setActiveBlockId(null);
     setDraftNote(item.note ?? "");
     setDraftTags((item.tags ?? []).join(", "));
     setIsDetailEditing(startInEdit);
-    setEditMode("typora");
   };
 
   const handleBlocksChange = (newBlocks) => {
     setBlocks(newBlocks);
-    setDraftSnippet(joinMarkdownBlocks(newBlocks));
-  };
-
-  const switchEditMode = (mode) => {
-    if (mode === "typora") {
-      setBlocks(splitMarkdownBlocks(draftSnippet));
-      setActiveBlockId(null);
-    } else {
-      if (blocks.length > 0) {
-        setDraftSnippet(joinMarkdownBlocks(blocks));
-      }
-    }
-    setEditMode(mode);
   };
 
   const saveDetailEdit = async (item) => {
@@ -2463,10 +2325,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
       .split(/[,，]/)
       .map((tag) => tag.trim())
       .filter(Boolean);
-    const snippet =
-      editMode === "typora" && blocks.length > 0
-        ? joinMarkdownBlocks(blocks)
-        : (draftSnippet.trim() || target.snippet);
+    const snippet = blocks.length > 0 ? joinMarkdownBlocks(blocks) : target.snippet;
 
     snippetCache.set(key, snippet);
 
@@ -2928,7 +2787,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
           }}
           title={isDetailEditing ? "编辑收藏" : t("detail.title")}
           closeLabel={t("note.cancel")}
-          className={clsx(css.detailModal, isDetailEditing && editMode === "split" && css.detailModalWide)}
+          className={css.detailModal}
           footer={
             <div className={css.detailModalFooter}>
               <div className={css.detailModalFooterLeft}>
@@ -2946,7 +2805,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   variant="ghost"
                   size="sm"
                   icon={isDetailCopied ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
-                  onClick={() => copyContent(detailKey, isDetailEditing ? draftSnippet : detailItem.snippet)}
+                  onClick={() => copyContent(detailKey, isDetailEditing ? joinMarkdownBlocks(blocks) : detailItem.snippet)}
                 >
                   {isDetailCopied ? t("center.copied") : t("center.copy")}
                 </Button>
@@ -2977,7 +2836,9 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                     size="sm"
                     icon={<IconEditOutline16 size={13} />}
                     onClick={() => {
-                      setDraftSnippet(prepareMarkdownText(detailItem.snippet || ""));
+                      const initialText = prepareMarkdownText(detailItem.snippet || "");
+                      setBlocks(splitMarkdownBlocks(initialText));
+                      setActiveBlockId(null);
                       setDraftNote(detailItem.note ?? "");
                       setDraftTags((detailItem.tags ?? []).join(", "));
                       setIsDetailEditing(true);
@@ -3001,229 +2862,63 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   </span>
                 )}
               </span>
-
-              {isDetailEditing ? (
-                <div className={css.typoraToolbar}>
-                  <div className={css.toolbarGroup}>
-                    <button type="button" className={css.toolBtn} title="一级标题" onClick={() => applyFormat("# ", "")}>H1</button>
-                    <button type="button" className={css.toolBtn} title="二级标题" onClick={() => applyFormat("## ", "")}>H2</button>
-                    <button type="button" className={css.toolBtn} title="三级标题" onClick={() => applyFormat("### ", "")}>H3</button>
-                    <span className={css.toolDivider} />
-                    <button type="button" className={css.toolBtn} title="加粗" onClick={() => applyFormat("**", "**")}><b>B</b></button>
-                    <button type="button" className={css.toolBtn} title="斜体" onClick={() => applyFormat("*", "*")}><i>I</i></button>
-                    <button type="button" className={css.toolBtn} title="删除线" onClick={() => applyFormat("~~", "~~")}><s>S</s></button>
-                    <button type="button" className={css.toolBtn} title="行内代码" onClick={() => applyFormat("`", "`")}>&lt;/&gt;</button>
-                    <button type="button" className={css.toolBtn} title="代码块" onClick={() => applyFormat("```\n", "\n```")}>&#123;&#125;</button>
-                    <span className={css.toolDivider} />
-                    <button type="button" className={css.toolBtn} title="无序列表" onClick={() => applyFormat("- ", "")}>• 列表</button>
-                    <button type="button" className={css.toolBtn} title="有序列表" onClick={() => applyFormat("1. ", "")}>1. 列表</button>
-                    <button type="button" className={css.toolBtn} title="引用块" onClick={() => applyFormat("> ", "")}>“ 引用</button>
-                    <button type="button" className={css.toolBtn} title="数学公式" onClick={() => applyFormat("$$", "$$")}>∑ 公式</button>
-                    <button type="button" className={css.toolBtn} title="水平分割线" onClick={() => applyFormat("\n---\n", "")}>— 分割线</button>
-                  </div>
-                  <div className={css.editModeSwitch}>
-                    <button
-                      type="button"
-                      className={clsx(css.editModeBtn, editMode === "typora" && css.editModeBtnActive)}
-                      onClick={() => switchEditMode("typora")}
-                    >
-                      就地即时编辑 (Typora)
-                    </button>
-                    <button
-                      type="button"
-                      className={clsx(css.editModeBtn, editMode === "split" && css.editModeBtnActive)}
-                      onClick={() => switchEditMode("split")}
-                    >
-                      分屏对照
-                    </button>
-                    <button
-                      type="button"
-                      className={clsx(css.editModeBtn, editMode === "source" && css.editModeBtnActive)}
-                      onClick={() => switchEditMode("source")}
-                    >
-                      纯源码
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <span className={css.time}>
-                  {new Date(detailItem.createdAt).toLocaleString()}
-                </span>
-              )}
+              <span className={css.time}>
+                {new Date(detailItem.createdAt).toLocaleString()}
+              </span>
             </div>
 
             {isDetailEditing ? (
-              editMode === "split" ? (
-                <div className={css.splitLayout}>
-                  {/* Left: Editor Column */}
-                  <div className={css.splitCol}>
-                    <div className={css.splitHeader}>
-                      <span>Markdown 源码编辑</span>
-                    </div>
-                    <textarea
-                      ref={editorTextareaRef}
-                      className={css.detailSnippetTextarea}
-                      rows={12}
-                      placeholder="输入或修改收藏正文..."
-                      value={draftSnippet}
-                      onChange={(e) => setDraftSnippet(e.target.value)}
-                    />
-                    <div className={css.splitHeader}>
-                      <span>编辑备注</span>
-                    </div>
-                    <textarea
-                      className={css.editArea}
-                      rows={2}
-                      placeholder={t("note.placeholder")}
-                      value={draftNote}
-                      onChange={(e) => setDraftNote(e.target.value)}
-                    />
-                    <div className={css.splitHeader}>
-                      <span>编辑标签（逗号分隔）</span>
-                    </div>
-                    <input
-                      className={css.editInput}
-                      placeholder={t("tags.placeholder")}
-                      value={draftTags}
-                      onChange={(e) => setDraftTags(e.target.value)}
-                    />
-                    {allTags.length > 0 && (
-                      <div className={css.quickTags}>
-                        <span className={css.quickTagHint}>常用标签：</span>
-                        {allTags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            className={css.quickTagBtn}
-                            onClick={() => addQuickTag(tag)}
-                          >
-                            +{tag}
-                          </button>
-                        ))}
-                      </div>
-                    )}
+              <div className={css.detailSection}>
+                <div className={css.typoraEditorCard}>
+                  <div className={css.splitHeader}>
+                    <span>即时渲染编辑</span>
+                    <span className={css.time}>💡 点击任意标题、段落、代码块直接就地修改</span>
                   </div>
 
-                  {/* Right: Live Preview Column */}
-                  <div className={css.splitCol}>
-                    <div className={css.splitHeader}>
-                      <span>实时渲染预览</span>
-                    </div>
-                    <div className={css.splitPreviewBox}>
-                      <MarkdownText text={prepareMarkdownText(deferredSnippet || "(输入内容以实时预览...)")} />
-                    </div>
-                    {(deferredNote.trim() || deferredTags.trim()) && (
-                      <div className={css.detailSection}>
-                        {deferredNote.trim() && (
-                          <div className={css.note}>
-                            <div className={css.noteTitle}>备注预览</div>
-                            <div>{deferredNote.trim()}</div>
-                          </div>
-                        )}
-                        {deferredTags.trim() && (
-                          <div className={css.rowTags}>
-                            {deferredTags
-                              .split(/[,，]/)
-                              .map((t) => t.trim())
-                              .filter(Boolean)
-                              .map((tag) => (
-                                <span className={css.rowTag} key={tag}>
-                                  {tag}
-                                </span>
-                              ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                  <TyporaLiveEditor
+                    blocks={blocks}
+                    onBlocksChange={handleBlocksChange}
+                    activeBlockId={activeBlockId}
+                    setActiveBlockId={setActiveBlockId}
+                  />
+
+                  <div className={css.typoraStatusBar}>
+                    <span>字数统计: {joinMarkdownBlocks(blocks).length} 字符 · {blocks.length} 个段落</span>
+                    <span>就地即时编辑模式</span>
                   </div>
+
+                  <div className={css.editLabel}>编辑备注：</div>
+                  <textarea
+                    className={css.editArea}
+                    rows={2}
+                    placeholder={t("note.placeholder")}
+                    value={draftNote}
+                    onChange={(e) => setDraftNote(e.target.value)}
+                  />
+                  <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
+                  <input
+                    className={css.editInput}
+                    placeholder={t("tags.placeholder")}
+                    value={draftTags}
+                    onChange={(e) => setDraftTags(e.target.value)}
+                  />
+                  {allTags.length > 0 && (
+                    <div className={css.quickTags}>
+                      <span className={css.quickTagHint}>常用标签：</span>
+                      {allTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={css.quickTagBtn}
+                          onClick={() => addQuickTag(tag)}
+                        >
+                          +{tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ) : editMode === "source" ? (
-                <div className={css.detailSection}>
-                  <div className={css.cardEdit}>
-                    <div className={css.editLabel}>Markdown 源码：</div>
-                    <textarea
-                      ref={editorTextareaRef}
-                      className={css.detailSnippetTextarea}
-                      rows={14}
-                      placeholder="输入或修改收藏正文..."
-                      value={draftSnippet}
-                      onChange={(e) => setDraftSnippet(e.target.value)}
-                    />
-                    <div className={css.typoraStatusBar}>
-                      <span>字数: {draftSnippet.length} · 行数: {draftSnippet.split("\n").length}</span>
-                      <span>纯源码模式</span>
-                    </div>
-                    <div className={css.editLabel}>编辑备注：</div>
-                    <textarea
-                      className={css.editArea}
-                      rows={2}
-                      placeholder={t("note.placeholder")}
-                      value={draftNote}
-                      onChange={(e) => setDraftNote(e.target.value)}
-                    />
-                    <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
-                    <input
-                      className={css.editInput}
-                      placeholder={t("tags.placeholder")}
-                      value={draftTags}
-                      onChange={(e) => setDraftTags(e.target.value)}
-                    />
-                  </div>
-                </div>
-              ) : (
-                /* editMode === "typora" (True In-Place Block Editor) */
-                <div className={css.detailSection}>
-                  <div className={css.typoraEditorCard}>
-                    <div className={css.splitHeader}>
-                      <span>所见即所得即时渲染</span>
-                      <span className={css.time}>💡 点击下方任意标题、段落直接就地修改</span>
-                    </div>
-
-                    <TyporaLiveEditor
-                      blocks={blocks}
-                      onBlocksChange={handleBlocksChange}
-                      activeBlockId={activeBlockId}
-                      setActiveBlockId={setActiveBlockId}
-                    />
-
-                    <div className={css.typoraStatusBar}>
-                      <span>字数统计: {draftSnippet.length} 字符 · {blocks.length} 个内容块</span>
-                      <span>Typora 就地即时编辑模式</span>
-                    </div>
-
-                    <div className={css.editLabel}>编辑备注：</div>
-                    <textarea
-                      className={css.editArea}
-                      rows={2}
-                      placeholder={t("note.placeholder")}
-                      value={draftNote}
-                      onChange={(e) => setDraftNote(e.target.value)}
-                    />
-                    <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
-                    <input
-                      className={css.editInput}
-                      placeholder={t("tags.placeholder")}
-                      value={draftTags}
-                      onChange={(e) => setDraftTags(e.target.value)}
-                    />
-                    {allTags.length > 0 && (
-                      <div className={css.quickTags}>
-                        <span className={css.quickTagHint}>常用标签：</span>
-                        {allTags.map((tag) => (
-                          <button
-                            key={tag}
-                            type="button"
-                            className={css.quickTagBtn}
-                            onClick={() => addQuickTag(tag)}
-                          >
-                            +{tag}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )
+              </div>
             ) : (
               <>
                 <div className={css.detailFullMarkdown}>
