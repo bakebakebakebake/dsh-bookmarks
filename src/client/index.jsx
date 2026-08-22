@@ -63,6 +63,22 @@ function IconArchiveFill20({ size = 20, className }) {
   );
 }
 
+/** Prepares markdown text by recovering line breaks for flattened tokens. */
+function prepareMarkdownText(text) {
+  if (!text) return "";
+  let res = text;
+  if (!res.includes("\n")) {
+    res = res
+      .replace(/ (---|\*{3}|_{3}) /g, "\n\n$1\n\n")
+      .replace(/ (\#{1,6} )/g, "\n\n$1")
+      .replace(/ ([-*+] \*\*)/g, "\n- **")
+      .replace(/ ([-*+] )/g, "\n- ")
+      .replace(/ (\d+\. \*\*)/g, "\n$1")
+      .replace(/ (\d+\. )/g, "\n$1");
+  }
+  return res;
+}
+
 // ── styles ───────────────────────────────────────────────────────────────────
 
 const cssText = `
@@ -201,12 +217,21 @@ const cssText = `
 }
 
 .dshbm_filterButton {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
   font-size: 12px !important;
   color: var(--dsw-alias-label-primary) !important;
   height: 32px !important;
   padding: 0 10px !important;
   border-radius: 8px !important;
   background: var(--dsw-alias-bg-layer-1) !important;
+}
+
+.dshbm_filterChevron {
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-tertiary);
+  margin-left: 2px;
 }
 
 .dshbm_searchWrap {
@@ -912,6 +937,7 @@ const css = {
   toolbarRow: "dshbm_toolbarRow",
   filterRow: "dshbm_filterRow",
   filterButton: "dshbm_filterButton",
+  filterChevron: "dshbm_filterChevron",
   searchWrap: "dshbm_searchWrap",
   searchIcon: "dshbm_searchIcon",
   searchInput: "dshbm_searchInput",
@@ -1201,11 +1227,11 @@ class BookmarkStore {
   }
 
   /** Create a bookmark when absent; an existing bookmark is left untouched. */
-  bookmark(sessionId, messageId) {
+  bookmark(sessionId, messageId, clientSnippet) {
     return this.mutate(async () => {
       const observed = this.view.items.get(keyOf(sessionId, messageId));
       if (observed !== void 0) return OK;
-      return await this.putCommitted(sessionId, messageId, void 0, [], null);
+      return await this.putCommitted(sessionId, messageId, void 0, [], null, clientSnippet);
     });
   }
 
@@ -1226,7 +1252,7 @@ class BookmarkStore {
     });
   }
 
-  async putCommitted(sessionId, messageId, note, tags, ifVersion) {
+  async putCommitted(sessionId, messageId, note, tags, ifVersion, clientSnippet) {
     const carried = await this.remote.put({
       sessionId,
       messageId,
@@ -1237,7 +1263,12 @@ class BookmarkStore {
     if (!carried.ok) return carrierFailure(carried.error);
     const result = carried.value;
     if (result.ok) {
-      this.commit(keyOf(sessionId, messageId), result.value);
+      const saved = result.value;
+      const effectiveItem = {
+        ...saved,
+        snippet: (clientSnippet && clientSnippet.length > (saved.snippet?.length || 0)) ? clientSnippet : saved.snippet,
+      };
+      this.commit(keyOf(sessionId, messageId), effectiveItem);
       return OK;
     }
     if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
@@ -1405,9 +1436,16 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
       setEditorOpen(!editorOpen);
       return;
     }
+    let domSnippet = "";
+    try {
+      const node = triggerRef.current?.closest('[class*="turn"], [class*="node"], [data-turn-tail], li');
+      const md = node?.querySelector('[class*="markdown"]');
+      if (md && md.innerText) domSnippet = md.innerText.trim();
+    } catch {}
+
     setPending(true);
     setFailure(null);
-    bookmark(messageId).then((result) => {
+    bookmark(messageId, domSnippet).then((result) => {
       settle(result);
       if (result.ok && alive.current) {
         setDraftNote("");
@@ -1575,10 +1613,10 @@ function FilterDropdown({ label, value, options, onChange }) {
           variant="outline"
           size="sm"
           className={css.filterButton}
-          iconRight={<IconChevronDownOutline14 size={11} />}
           onClick={() => setOpen(!open)}
         >
-          {current?.label || label}
+          <span>{current?.label || label}</span>
+          <IconChevronDownOutline14 size={11} className={css.filterChevron} />
         </Button>
       }
     />
@@ -1588,14 +1626,15 @@ function FilterDropdown({ label, value, options, onChange }) {
 /** Renders snippet with MarkdownText and robust expand/collapse support. */
 function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
   const contentRef = useRef(null);
+  const formattedText = useMemo(() => prepareMarkdownText(snippet), [snippet]);
   const [canExpand, setCanExpand] = useState(false);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = contentRef.current;
     if (!el) return;
     const hasOverflow = el.scrollHeight > 135 || (snippet && (snippet.length > 140 || snippet.includes("\n")));
-    setCanExpand(hasOverflow);
-  }, [snippet]);
+    setCanExpand(!!hasOverflow);
+  }, [snippet, formattedText]);
 
   return (
     <div className={css.snippetWrap}>
@@ -1603,7 +1642,7 @@ function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
         ref={contentRef}
         className={isExpanded ? css.snippetExpanded : css.snippetClamped}
       >
-        <MarkdownText text={snippet} />
+        <MarkdownText text={formattedText} />
       </div>
       {canExpand && (
         <Button
@@ -1632,7 +1671,7 @@ function generateMarkdown(items, getSessionInfo) {
     if (cwd) lines.push(`*工作目录:* \`${cwd}\``, "");
     if (item.tags && item.tags.length > 0) lines.push(`**标签:** ${item.tags.map((tag) => `\`${tag}\``).join(" ")}`, "");
     if (item.note) lines.push(`> **备注:** ${item.note}`, "");
-    if (item.snippet) lines.push(item.snippet, "");
+    if (item.snippet) lines.push(prepareMarkdownText(item.snippet), "");
     lines.push(`*收藏时间: ${new Date(item.createdAt).toLocaleString()} · 会话ID: \`${item.sessionId}\`*`, "");
   }
   return lines.join("\n");
@@ -1836,7 +1875,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
 
   const copyContent = async (key, text) => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(prepareMarkdownText(text));
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 2000);
     } catch {
@@ -2423,7 +2462,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
             </div>
 
             <div className={css.detailFullMarkdown}>
-              <MarkdownText text={detailItem.snippet} />
+              <MarkdownText text={prepareMarkdownText(detailItem.snippet)} />
             </div>
 
             <div className={css.detailSection}>
@@ -2537,7 +2576,7 @@ async function apply(ctx) {
           sessionId,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
-          bookmark: (messageId) => store.bookmark(sessionId, messageId),
+          bookmark: (messageId, clientSnippet) => store.bookmark(sessionId, messageId, clientSnippet),
           update: (messageId, note, tags) => store.update(sessionId, messageId, note, tags),
           remove: (messageId) => store.remove(sessionId, messageId),
         }),
