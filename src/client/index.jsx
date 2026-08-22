@@ -10,9 +10,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import {
   Button,
   IconArchiveOutline20,
+  IconCheckOutline14,
   IconCheckOutline16,
+  IconChevronDownOutline14,
   IconChevronLeftOutline14,
+  IconChevronUpOutline14,
   IconCloseOutline16,
+  IconCopyOutline16,
   IconDownloadOutline16,
   IconEditOutline16,
   IconRightUpOutline16,
@@ -70,6 +74,12 @@ const cssText = `
   border-left: 1px solid var(--dsw-alias-border-l1);
   overflow: hidden;
   box-sizing: border-box;
+  animation: dshbmFadeIn 0.15s ease-out;
+}
+
+@keyframes dshbmFadeIn {
+  from { opacity: 0; transform: translateX(6px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .dshbm_head {
@@ -125,8 +135,6 @@ const cssText = `
   line-height: 24px;
   color: var(--dsw-alias-label-primary);
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .dshbm_countBadge {
@@ -139,6 +147,13 @@ const cssText = `
   border-radius: 10px;
   padding: 1px 8px;
   flex-shrink: 0;
+}
+
+.dshbm_summary {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+  white-space: nowrap;
+  margin-left: 4px;
 }
 
 .dshbm_body {
@@ -210,6 +225,18 @@ const cssText = `
   color: var(--dsw-alias-label-dimmed);
 }
 
+.dshbm_searchKeyHint {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: inherit;
+  flex-shrink: 0;
+  user-select: none;
+}
+
 .dshbm_searchClear {
   background: transparent;
   border: none;
@@ -226,6 +253,20 @@ const cssText = `
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+.dshbm_sortSelect {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
 .dshbm_tags {
   display: flex;
   gap: 6px;
@@ -236,16 +277,16 @@ const cssText = `
 .dshbm_list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .dshbm_card {
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 14px;
-  padding: 16px 18px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   background: var(--dsw-alias-bg-layer-1);
   box-shadow: var(--dsw-shadow-lv1);
   transition: border-color 0.15s, box-shadow 0.15s;
@@ -256,7 +297,41 @@ const cssText = `
   box-shadow: var(--dsw-shadow-lv2);
 }
 
-.dshbm_snippet {
+.dshbm_cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.dshbm_cardSession {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s;
+  min-width: 0;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dshbm_cardSession:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_snippetClamped {
   font-size: 14px;
   line-height: 1.65;
   color: var(--dsw-alias-label-primary);
@@ -266,6 +341,35 @@ const cssText = `
   overflow: hidden;
   word-break: break-word;
   font-family: inherit;
+  white-space: pre-wrap;
+}
+
+.dshbm_snippetExpanded {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-primary);
+  word-break: break-word;
+  font-family: inherit;
+  white-space: pre-wrap;
+}
+
+.dshbm_expandBtn {
+  background: transparent;
+  border: none;
+  padding: 2px 0;
+  color: var(--dsw-alias-brand-primary);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  margin-top: -4px;
+}
+
+.dshbm_expandBtn:hover {
+  text-decoration: underline;
 }
 
 .dshbm_note {
@@ -279,6 +383,13 @@ const cssText = `
   word-break: break-word;
 }
 
+.dshbm_noteTitle {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+  margin-bottom: 2px;
+}
+
 .dshbm_meta {
   display: flex;
   align-items: center;
@@ -286,13 +397,12 @@ const cssText = `
   gap: 8px;
   flex-wrap: wrap;
   padding-top: 4px;
-  border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
 .dshbm_metaLeft {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -331,12 +441,22 @@ const cssText = `
 .dshbm_cardEdit {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
+  padding: 12px;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+}
+
+.dshbm_editLabel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-secondary);
 }
 
 .dshbm_editArea {
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-bg-layer-1);
   width: 100%;
   box-sizing: border-box;
   color: var(--dsw-alias-label-primary);
@@ -355,7 +475,7 @@ const cssText = `
 
 .dshbm_editInput {
   border: 1px solid var(--dsw-alias-border-l2);
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-bg-layer-1);
   width: 100%;
   box-sizing: border-box;
   color: var(--dsw-alias-label-primary);
@@ -370,10 +490,58 @@ const cssText = `
   border-color: var(--dsw-alias-brand-primary);
 }
 
+.dshbm_quickTags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.dshbm_quickTagHint {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshbm_quickTagBtn {
+  font-size: 11px;
+  color: var(--dsw-alias-label-secondary);
+  border: 1px dashed var(--dsw-alias-border-l2);
+  background: transparent;
+  border-radius: 6px;
+  padding: 1px 6px;
+  cursor: pointer;
+}
+
+.dshbm_quickTagBtn:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
 .dshbm_editActions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
+  margin-top: 4px;
+}
+
+.dshbm_deleteConfirm {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+
+.dshbm_deleteConfirmText {
+  font-size: 12px;
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.dshbm_deleteConfirmBtn {
+  background: var(--dsw-alias-state-error-primary) !important;
+  color: #fff !important;
 }
 
 .dshbm_empty {
@@ -392,6 +560,7 @@ const cssText = `
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* Sidebar footer buttons styling */
 div[class*="footArea"] {
   display: flex !important;
   flex-direction: row !important;
@@ -611,6 +780,7 @@ const css = {
   headIcon: "dshbm_headIcon",
   title: "dshbm_title",
   countBadge: "dshbm_countBadge",
+  summary: "dshbm_summary",
   body: "dshbm_body",
   inner: "dshbm_inner",
   toolbar: "dshbm_toolbar",
@@ -618,12 +788,19 @@ const css = {
   searchWrap: "dshbm_searchWrap",
   searchIcon: "dshbm_searchIcon",
   searchInput: "dshbm_searchInput",
+  searchKeyHint: "dshbm_searchKeyHint",
   searchClear: "dshbm_searchClear",
+  sortSelect: "dshbm_sortSelect",
   tags: "dshbm_tags",
   list: "dshbm_list",
   card: "dshbm_card",
-  snippet: "dshbm_snippet",
+  cardHead: "dshbm_cardHead",
+  cardSession: "dshbm_cardSession",
+  snippetClamped: "dshbm_snippetClamped",
+  snippetExpanded: "dshbm_snippetExpanded",
+  expandBtn: "dshbm_expandBtn",
   note: "dshbm_note",
+  noteTitle: "dshbm_noteTitle",
   meta: "dshbm_meta",
   metaLeft: "dshbm_metaLeft",
   metaRight: "dshbm_metaRight",
@@ -632,9 +809,16 @@ const css = {
   rowTag: "dshbm_rowTag",
   dangerHover: "dshbm_dangerHover",
   cardEdit: "dshbm_cardEdit",
+  editLabel: "dshbm_editLabel",
   editArea: "dshbm_editArea",
   editInput: "dshbm_editInput",
+  quickTags: "dshbm_quickTags",
+  quickTagHint: "dshbm_quickTagHint",
+  quickTagBtn: "dshbm_quickTagBtn",
   editActions: "dshbm_editActions",
+  deleteConfirm: "dshbm_deleteConfirm",
+  deleteConfirmText: "dshbm_deleteConfirmText",
+  deleteConfirmBtn: "dshbm_deleteConfirmBtn",
   empty: "dshbm_empty",
   emptyIcon: "dshbm_emptyIcon",
   footerAction: "dshbm_footerAction",
@@ -667,16 +851,27 @@ const zh = {
   "note.aria": "收藏备注",
   "note.save": "保存",
   "note.cancel": "取消",
-  "tags.placeholder": "添加标签，用逗号分隔（可选）",
+  "tags.placeholder": "添加标签，用逗号或回车分隔（可选）",
   "tags.aria": "收藏标签",
   "center.title": "收藏",
   "center.back": "返回",
   "center.empty": "还没有收藏。在 AI 回复下方点击归档图标即可收藏。",
-  "center.search": "搜索收藏内容、备注或标签…",
+  "center.search": "搜索内容、备注、标签或会话…",
   "center.all": "全部",
   "center.export": "导出 Markdown",
-  "center.noResults": "没有匹配的收藏",
-  "center.editNote": "编辑备注",
+  "center.copyAll": "复制全部",
+  "center.noResults": "没有找到匹配的收藏",
+  "center.editNote": "编辑备注与标签",
+  "center.copy": "复制内容",
+  "center.copied": "已复制",
+  "center.expand": "展开全文",
+  "center.collapse": "收起全文",
+  "center.sortNewest": "最新收藏",
+  "center.sortOldest": "最早收藏",
+  "center.session": "所属会话",
+  "center.confirmDelete": "确认删除此收藏？",
+  "center.confirm": "确定",
+  "center.clearFilters": "清空筛选条件",
   "export.exportedAt": "导出时间",
   "export.session": "会话",
   "export.tags": "标签",
@@ -700,16 +895,27 @@ const en = {
   "note.aria": "Bookmark note",
   "note.save": "Save",
   "note.cancel": "Cancel",
-  "tags.placeholder": "Tags, comma separated (optional)",
+  "tags.placeholder": "Tags, comma or enter separated (optional)",
   "tags.aria": "Bookmark tags",
   "center.title": "Bookmarks",
   "center.back": "Back",
   "center.empty": "No bookmarks yet. Hover an assistant reply and click the archive icon to bookmark it.",
-  "center.search": "Search bookmarks, notes or tags…",
+  "center.search": "Search content, notes, tags or sessions…",
   "center.all": "All",
   "center.export": "Export Markdown",
-  "center.noResults": "No matching bookmarks",
-  "center.editNote": "Edit note",
+  "center.copyAll": "Copy All",
+  "center.noResults": "No matching bookmarks found",
+  "center.editNote": "Edit note & tags",
+  "center.copy": "Copy content",
+  "center.copied": "Copied",
+  "center.expand": "Expand",
+  "center.collapse": "Collapse",
+  "center.sortNewest": "Newest first",
+  "center.sortOldest": "Oldest first",
+  "center.session": "Session",
+  "center.confirmDelete": "Delete this bookmark?",
+  "center.confirm": "Confirm",
+  "center.clearFilters": "Clear filters",
   "export.exportedAt": "Exported at",
   "export.session": "Session",
   "export.tags": "Tags",
@@ -1192,8 +1398,23 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
   );
 }
 
+/** Generate markdown export content. */
+function generateMarkdown(items, getSessionTitle) {
+  const lines = ["# DSH 收藏导出", "", `> 导出时间: ${new Date().toLocaleString()}`, ""];
+  for (const item of items) {
+    const sessionTitle = getSessionTitle?.(item.sessionId) || `会话 ${item.sessionId.slice(0, 8)}`;
+    lines.push("---", "");
+    lines.push(`### 会话: ${sessionTitle}`, "");
+    if (item.tags && item.tags.length > 0) lines.push(`**标签:** ${item.tags.map((tag) => `\`${tag}\``).join(" ")}`, "");
+    if (item.note) lines.push(`> **备注:** ${item.note}`, "");
+    if (item.snippet) lines.push(item.snippet, "");
+    lines.push(`*收藏时间: ${new Date(item.createdAt).toLocaleString()} · 会话ID: \`${item.sessionId}\`*`, "");
+  }
+  return lines.join("\n");
+}
+
 /** shell.overlay entry: renders the standalone center only while it is open. */
-function BookmarkCenterEntry({ ensure, remove, update, jumpTo, useBookmarks, t }) {
+function BookmarkCenterEntry({ ensure, remove, update, jumpTo, getSessionTitle, useBookmarks, t }) {
   const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
@@ -1211,21 +1432,28 @@ function BookmarkCenterEntry({ ensure, remove, update, jumpTo, useBookmarks, t }
       remove={remove}
       update={update}
       jumpTo={jumpTo}
+      getSessionTitle={getSessionTitle}
       onClose={() => centerOpen.set(false)}
     />
   );
 }
 
 /** The standalone bookmark center, positioned to the right of the sidebar. */
-function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
+function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionTitle, onClose }) {
   const [sidebarWidth, setSidebarWidth] = useState(280);
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState(null);
+  const [sortOrder, setSortOrder] = useState("newest");
   const [editingKey, setEditingKey] = useState(null);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
   const [pendingKey, setPendingKey] = useState(null);
   const [failure, setFailure] = useState(null);
+  const [expandedKeys, setExpandedKeys] = useState(() => new Set());
+  const [copiedKey, setCopiedKey] = useState(null);
+  const [copiedAll, setCopiedAll] = useState(false);
+  const [deleteConfirmKey, setDeleteConfirmKey] = useState(null);
+  const searchInputRef = useRef(null);
 
   useLayoutEffect(() => {
     const findSidebar = () => {
@@ -1239,45 +1467,113 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
     const el = findSidebar();
     if (!el) return;
 
-    const update = () => {
+    const updateSidebar = () => {
       const rect = el.getBoundingClientRect();
       setSidebarWidth(rect.width);
     };
 
-    update();
-    const observer = new ResizeObserver(update);
+    updateSidebar();
+    const observer = new ResizeObserver(updateSidebar);
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        if (editingKey !== null) {
+          setEditingKey(null);
+          return;
+        }
+        if (deleteConfirmKey !== null) {
+          setDeleteConfirmKey(null);
+          return;
+        }
+        onClose();
+        return;
+      }
+      // Press '/' to focus search input if not currently in an editable field
+      if (event.key === "/" && !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [editingKey, deleteConfirmKey, onClose]);
 
   const items = useMemo(() => [...view.items.values()], [view]);
-  const allTags = useMemo(() => {
-    const set = new Set();
-    for (const item of items) for (const tag of item.tags) set.add(tag);
-    return [...set].sort();
+
+  const tagCounts = useMemo(() => {
+    const counts = new Map();
+    for (const item of items) {
+      for (const tag of item.tags) {
+        counts.set(tag, (counts.get(tag) || 0) + 1);
+      }
+    }
+    return counts;
   }, [items]);
+
+  const allTags = useMemo(() => [...tagCounts.keys()].sort(), [tagCounts]);
+
+  const uniqueSessionCount = useMemo(() => {
+    const set = new Set();
+    for (const item of items) set.add(item.sessionId);
+    return set.size;
+  }, [items]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return items.filter((item) => {
+    const result = items.filter((item) => {
       if (tagFilter !== null && !item.tags.includes(tagFilter)) return false;
       if (q === "") return true;
-      return `${item.snippet} ${item.note ?? ""} ${item.tags.join(" ")} ${item.sessionId}`.toLowerCase().includes(q);
+      const sessionTitle = (getSessionTitle?.(item.sessionId) || "").toLowerCase();
+      const text = `${item.snippet} ${item.note ?? ""} ${item.tags.join(" ")} ${item.sessionId} ${sessionTitle}`.toLowerCase();
+      return text.includes(q);
     });
-  }, [items, query, tagFilter]);
+
+    return result.sort((a, b) => {
+      if (sortOrder === "newest") return b.createdAt - a.createdAt;
+      return a.createdAt - b.createdAt;
+    });
+  }, [items, query, tagFilter, sortOrder, getSessionTitle]);
+
+  const toggleExpand = (key) => {
+    setExpandedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const copyContent = async (key, text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // ignore
+    }
+  };
+
+  const copyAllMarkdown = async () => {
+    try {
+      const text = generateMarkdown(items, getSessionTitle);
+      await navigator.clipboard.writeText(text);
+      setCopiedAll(true);
+      setTimeout(() => setCopiedAll(false), 2000);
+    } catch {
+      // ignore
+    }
+  };
 
   const settle = (key, result) => {
     setPendingKey(null);
     if (result.ok) {
       setFailure(null);
       setEditingKey(null);
+      setDeleteConfirmKey(null);
       return;
     }
     setFailure(t(describe(result.error?.code ?? "error.generic")));
@@ -1286,6 +1582,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
 
   const startEdit = (item) => {
     setFailure(null);
+    setDeleteConfirmKey(null);
     setEditingKey(keyOf(item.sessionId, item.messageId));
     setDraftNote(item.note ?? "");
     setDraftTags((item.tags ?? []).join(", "));
@@ -1307,15 +1604,8 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
   };
 
   const exportMarkdown = () => {
-    const lines = ["# DSH 书签", "", `> ${t("export.exportedAt")}: ${new Date().toLocaleString()}`, ""];
-    for (const item of items) {
-      lines.push("---", "");
-      if (item.tags.length > 0) lines.push(`**${t("export.tags")}:** ${item.tags.map((tag) => `\`${tag}\``).join(" ")}`, "");
-      if (item.note) lines.push(`> ${item.note}`, "");
-      if (item.snippet) lines.push(item.snippet, "");
-      lines.push(`<small>${t("export.session")}: \`${item.sessionId}\` · ${new Date(item.createdAt).toLocaleString()}</small>`, "");
-    }
-    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const text = generateMarkdown(items, getSessionTitle);
+    const blob = new Blob([text], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -1324,6 +1614,16 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
+  };
+
+  const addQuickTag = (tag) => {
+    const existing = draftTags
+      .split(/[,，]/)
+      .map((t) => t.trim())
+      .filter(Boolean);
+    if (!existing.includes(tag)) {
+      setDraftTags([...existing, tag].join(", "));
+    }
   };
 
   return (
@@ -1348,11 +1648,23 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
             <span className={css.headIcon}>
               <IconArchiveOutline20 size={18} />
             </span>
-            <span className={css.title}>{t("center.title")}</span>
+            <span className={css.title}>收藏中心</span>
             <span className={css.countBadge}>{items.length}</span>
+            <span className={css.summary}>
+              共 {items.length} 条 · 跨 {uniqueSessionCount} 个会话
+            </span>
           </div>
         </div>
         <div className={css.headRight}>
+          <Button
+            variant="outline"
+            size="sm"
+            icon={copiedAll ? <IconCheckOutline14 /> : <IconCopyOutline16 />}
+            disabled={items.length === 0}
+            onClick={copyAllMarkdown}
+          >
+            {copiedAll ? t("center.copied") : t("center.copyAll")}
+          </Button>
           <Button
             variant="primary"
             size="sm"
@@ -1382,12 +1694,16 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                   <IconSearchOutline16 />
                 </span>
                 <input
+                  ref={searchInputRef}
                   className={css.searchInput}
                   type="text"
                   value={query}
                   placeholder={t("center.search")}
                   onChange={(event) => setQuery(event.target.value)}
                 />
+                {query.length === 0 && (
+                  <span className={css.searchKeyHint}>/</span>
+                )}
                 {query.length > 0 && (
                   <button
                     type="button"
@@ -1399,6 +1715,15 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                   </button>
                 )}
               </div>
+
+              <select
+                className={css.sortSelect}
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value)}
+              >
+                <option value="newest">{t("center.sortNewest")}</option>
+                <option value="oldest">{t("center.sortOldest")}</option>
+              </select>
             </div>
 
             {allTags.length > 0 && (
@@ -1407,7 +1732,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                   active={tagFilter === null}
                   onClick={() => setTagFilter(null)}
                 >
-                  {t("center.all")}
+                  {t("center.all")} ({items.length})
                 </Pill>
                 {allTags.map((tag) => (
                   <Pill
@@ -1415,7 +1740,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                     active={tagFilter === tag}
                     onClick={() => setTagFilter(tagFilter === tag ? null : tag)}
                   >
-                    {tag}
+                    {tag} ({tagCounts.get(tag) || 0})
                   </Pill>
                 ))}
               </div>
@@ -1435,24 +1760,92 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
               </div>
             )}
             {items.length > 0 && filtered.length === 0 && (
-              <div className={css.empty}>{t("center.noResults")}</div>
+              <div className={css.empty}>
+                <span>{t("center.noResults")}</span>
+                {(query !== "" || tagFilter !== null) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setTagFilter(null);
+                    }}
+                  >
+                    {t("center.clearFilters")}
+                  </Button>
+                )}
+              </div>
             )}
             {filtered.map((item) => {
               const key = keyOf(item.sessionId, item.messageId);
               const isEditing = editingKey === key;
               const isPending = pendingKey === key;
+              const isExpanded = expandedKeys.has(key);
+              const isCopied = copiedKey === key;
+              const isConfirmingDelete = deleteConfirmKey === key;
+              const sessionTitle = getSessionTitle?.(item.sessionId) || `会话 ${item.sessionId.slice(0, 8)}`;
+              const isLongText = (item.snippet?.length || 0) > 160 || (item.snippet?.split("\n").length || 0) > 3;
+
               return (
                 <div className={css.card} key={key}>
-                  {isEditing ? (
+                  <div className={css.cardHead}>
+                    <Tooltip label={t("action.jump")}>
+                      <span
+                        className={css.cardSession}
+                        onClick={() => jumpTo(item.sessionId)}
+                      >
+                        💬 {sessionTitle}
+                      </span>
+                    </Tooltip>
+                    <span className={css.time}>
+                      {new Date(item.createdAt).toLocaleString()}
+                    </span>
+                  </div>
+
+                  {item.snippet && (
+                    <>
+                      <div className={isExpanded ? css.snippetExpanded : css.snippetClamped}>
+                        {item.snippet}
+                      </div>
+                      {isLongText && (
+                        <button
+                          type="button"
+                          className={css.expandBtn}
+                          onClick={() => toggleExpand(key)}
+                        >
+                          {isExpanded ? (
+                            <>
+                              {t("center.collapse")} <IconChevronUpOutline14 size={12} />
+                            </>
+                          ) : (
+                            <>
+                              {t("center.expand")} <IconChevronDownOutline14 size={12} />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </>
+                  )}
+
+                  {item.note && !isEditing && (
+                    <div className={css.note}>
+                      <div className={css.noteTitle}>备注</div>
+                      <div>{item.note}</div>
+                    </div>
+                  )}
+
+                  {isEditing && (
                     <div className={css.cardEdit}>
+                      <div className={css.editLabel}>编辑备注：</div>
                       <textarea
                         className={css.editArea}
                         aria-label={t("note.aria")}
                         placeholder={t("note.placeholder")}
                         value={draftNote}
-                        rows={2}
+                        rows={3}
                         onChange={(event) => setDraftNote(event.target.value)}
                       />
+                      <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
                       <input
                         className={css.editInput}
                         aria-label={t("tags.aria")}
@@ -1460,6 +1853,21 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                         value={draftTags}
                         onChange={(event) => setDraftTags(event.target.value)}
                       />
+                      {allTags.length > 0 && (
+                        <div className={css.quickTags}>
+                          <span className={css.quickTagHint}>常用标签：</span>
+                          {allTags.map((tag) => (
+                            <button
+                              key={tag}
+                              type="button"
+                              className={css.quickTagBtn}
+                              onClick={() => addQuickTag(tag)}
+                            >
+                              +{tag}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <div className={css.editActions}>
                         <Button
                           variant="primary"
@@ -1473,18 +1881,12 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                         <Button
                           variant="ghost"
                           size="sm"
-                          icon={<IconCloseOutline16 />}
                           onClick={() => setEditingKey(null)}
                         >
                           {t("note.cancel")}
                         </Button>
                       </div>
                     </div>
-                  ) : (
-                    <>
-                      {item.snippet && <div className={css.snippet}>{item.snippet}</div>}
-                      {item.note && <div className={css.note}>{item.note}</div>}
-                    </>
                   )}
 
                   <div className={css.meta}>
@@ -1498,13 +1900,21 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                           ))}
                         </div>
                       )}
-                      <span className={css.time}>
-                        {new Date(item.createdAt).toLocaleString()}
-                      </span>
                     </div>
 
                     {!isEditing && (
                       <div className={css.metaRight}>
+                        <Tooltip label={isCopied ? t("center.copied") : t("center.copy")}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={isCopied ? <IconCheckOutline14 /> : <IconCopyOutline16 />}
+                            onClick={() => copyContent(key, item.snippet)}
+                          >
+                            {isCopied ? t("center.copied") : t("center.copy")}
+                          </Button>
+                        </Tooltip>
+
                         <Tooltip label={t("action.jump")}>
                           <Button
                             variant="ghost"
@@ -1515,6 +1925,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                             {t("action.jump")}
                           </Button>
                         </Tooltip>
+
                         <Tooltip label={t("center.editNote")}>
                           <Button
                             variant="ghost"
@@ -1522,21 +1933,44 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                             icon={<IconEditOutline16 />}
                             onClick={() => startEdit(item)}
                           >
-                            {t("center.editNote")}
+                            {t("action.edit")}
                           </Button>
                         </Tooltip>
-                        <Tooltip label={t("action.delete")}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<IconTrashOutline16 />}
-                            className={css.dangerHover}
-                            disabled={isPending}
-                            onClick={() => deleteItem(item)}
-                          >
-                            {t("action.delete")}
-                          </Button>
-                        </Tooltip>
+
+                        {isConfirmingDelete ? (
+                          <div className={css.deleteConfirm}>
+                            <span className={css.deleteConfirmText}>{t("center.confirmDelete")}</span>
+                            <Button
+                              variant="primary"
+                              size="sm"
+                              className={css.deleteConfirmBtn}
+                              disabled={isPending}
+                              onClick={() => deleteItem(item)}
+                            >
+                              {t("center.confirm")}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDeleteConfirmKey(null)}
+                            >
+                              {t("note.cancel")}
+                            </Button>
+                          </div>
+                        ) : (
+                          <Tooltip label={t("action.delete")}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              icon={<IconTrashOutline16 />}
+                              className={css.dangerHover}
+                              disabled={isPending}
+                              onClick={() => setDeleteConfirmKey(key)}
+                            >
+                              {t("action.delete")}
+                            </Button>
+                          </Tooltip>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1652,6 +2086,13 @@ async function apply(ctx) {
           jumpTo: (sessionId) => {
             centerOpen.set(false);
             ctx.sessions.open(sessionId);
+          },
+          getSessionTitle: (sessionId) => {
+            try {
+              return ctx.sessions?.list?.getSnapshot?.()?.byId?.[sessionId]?.title;
+            } catch {
+              return undefined;
+            }
           },
         }),
       },
