@@ -693,148 +693,163 @@ class BookmarkStore {
   getSnapshot = () => this.view;
   subscribe = (listener) => {
     this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   };
 
-  emit() {
-    for (const listener of this.listeners)
-      try {
-        listener();
-      } catch {
-        /* isolated */
-      }
-  }
-
-  updateView(recipe) {
-    if (this.disposed) return;
-    const next = recipe(this.view);
-    if (next !== this.view) {
-      this.view = next;
-      this.emit();
-    }
-  }
-
   ensure() {
-    if (this.view.status !== "cold" || this.loadPromise !== null) return;
-    this.updateView((v) => ({ ...v, status: "loading" }));
-    this.loadPromise = (async () => {
-      try {
-        const result = await this.remote.list();
-        if (result.ok) {
-          const map = new Map();
-          for (const item of result.items) map.set(keyOf(item.sessionId, item.messageId), item);
-          this.updateView(() => ({ status: "ready", items: map, error: null }));
-        } else {
-          this.updateView((v) => ({ ...v, status: "cold", error: result.error.code }));
-        }
-      } catch (error) {
-        this.updateView((v) => ({ ...v, status: "cold", error: error.message }));
-      } finally {
-        this.loadPromise = null;
-      }
-    })();
+    if (this.view.status === "ready") return Promise.resolve(OK);
+    return this.refresh();
+  }
+
+  refresh() {
+    if (this.loadPromise !== null) return this.loadPromise;
+    this.publish({ status: "loading", items: this.view.items, error: null });
+    const pending = this.load();
+    this.loadPromise = pending;
+    return pending.finally(() => {
+      this.loadPromise = null;
+    });
   }
 
   resync() {
-    this.updateView((v) => ({ ...v, status: "cold" }));
-    this.ensure();
+    return this.mutate(() => this.refresh(), { seed: false });
   }
 
-  enqueue(task) {
-    if (this.disposed) return Promise.resolve(DISPOSED);
-    const run = this.operationTail.then(async () => {
-      if (this.disposed) return DISPOSED;
-      return task();
-    });
-    this.operationTail = run.then(
-      () => {},
-      () => {},
-    );
-    return run;
-  }
-
+  /** Create a bookmark when absent; an existing bookmark is left untouched. */
   bookmark(sessionId, messageId) {
-    return this.enqueue(async () => {
-      const prior = this.view.items.get(keyOf(sessionId, messageId));
-      if (prior !== void 0) return OK;
-      try {
-        const result = await this.remote.bookmark({ sessionId, messageId });
-        if (result.ok) {
-          this.updateView((v) => {
-            const next = new Map(v.items);
-            next.set(keyOf(sessionId, messageId), result.bookmark);
-            return { ...v, status: "ready", items: next };
-          });
-          return OK;
-        }
-        return fail(result.error.code);
-      } catch (error) {
-        return carrierFailure(error);
-      }
+    return this.mutate(async () => {
+      const observed = this.view.items.get(keyOf(sessionId, messageId));
+      if (observed !== void 0) return OK;
+      return await this.putCommitted(sessionId, messageId, void 0, [], null);
     });
   }
 
+  /** Create or replace note/tags for one bookmark. */
   update(sessionId, messageId, note, tags) {
-    return this.enqueue(async () => {
-      const key = keyOf(sessionId, messageId);
-      const prior = this.view.items.get(key);
-      const revision = prior?.revision ?? 0;
-      try {
-        const result = await this.remote.update({ sessionId, messageId, revision, note, tags });
-        if (result.ok) {
-          this.updateView((v) => {
-            const next = new Map(v.items);
-            next.set(key, result.bookmark);
-            return { ...v, status: "ready", items: next };
-          });
-          return OK;
-        }
-        if (result.error.code === "version-conflict" && result.bookmark !== void 0) {
-          this.updateView((v) => {
-            const next = new Map(v.items);
-            next.set(key, result.bookmark);
-            return { ...v, items: next };
-          });
-        }
-        return fail(result.error.code);
-      } catch (error) {
-        return carrierFailure(error);
-      }
+    return this.mutate(async () => {
+      const observed = this.view.items.get(keyOf(sessionId, messageId));
+      return await this.putCommitted(sessionId, messageId, note, tags, observed?.version ?? null);
     });
   }
 
+  /** Remove one bookmark. */
   remove(sessionId, messageId) {
-    return this.enqueue(async () => {
-      const key = keyOf(sessionId, messageId);
-      const prior = this.view.items.get(key);
-      const revision = prior?.revision ?? 0;
-      try {
-        const result = await this.remote.remove({ sessionId, messageId, revision });
-        if (result.ok) {
-          this.updateView((v) => {
-            const next = new Map(v.items);
-            next.delete(key);
-            return { ...v, status: "ready", items: next };
-          });
-          return OK;
-        }
-        if (result.error.code === "version-conflict" && result.bookmark !== void 0) {
-          this.updateView((v) => {
-            const next = new Map(v.items);
-            next.set(key, result.bookmark);
-            return { ...v, items: next };
-          });
-        }
-        return fail(result.error.code);
-      } catch (error) {
-        return carrierFailure(error);
-      }
+    return this.mutate(async () => {
+      const observed = this.view.items.get(keyOf(sessionId, messageId));
+      if (observed === void 0) return OK;
+      return await this.deleteCommitted(sessionId, messageId, observed);
     });
+  }
+
+  async putCommitted(sessionId, messageId, note, tags, ifVersion) {
+    const carried = await this.remote.put({
+      sessionId,
+      messageId,
+      ...(note === void 0 ? {} : { note }),
+      tags,
+      ifVersion,
+    });
+    if (!carried.ok) return carrierFailure(carried.error);
+    const result = carried.value;
+    if (result.ok) {
+      this.commit(keyOf(sessionId, messageId), result.value);
+      return OK;
+    }
+    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
+    return fail(result.error.code);
+  }
+
+  async deleteCommitted(sessionId, messageId, observed) {
+    const carried = await this.remote.delete({
+      sessionId,
+      messageId,
+      ifVersion: observed.version,
+    });
+    if (!carried.ok) return carrierFailure(carried.error);
+    const result = carried.value;
+    if (result.ok) {
+      this.commit(keyOf(sessionId, messageId), null);
+      return OK;
+    }
+    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
+    return fail(result.error.code);
   }
 
   dispose() {
     this.disposed = true;
     this.listeners.clear();
+  }
+
+  async load() {
+    try {
+      const carried = await this.remote.list();
+      if (this.disposed) return OK;
+      if (!carried.ok) {
+        this.publish({ status: "error", items: this.view.items, error: carried.error.message });
+        return carrierFailure(carried.error);
+      }
+      const result = carried.value;
+      if (!result.ok) {
+        this.publish({ status: "error", items: this.view.items, error: describe(result.error.code) });
+        return fail(result.error.code);
+      }
+      const items = new Map();
+      for (const item of result.value.items) items.set(keyOf(item.sessionId, item.messageId), item);
+      this.publish({ status: "ready", items, error: null });
+      return OK;
+    } catch (error) {
+      if (this.disposed) return OK;
+      const message = error instanceof Error ? error.message : "bookmark list failed";
+      this.publish({ status: "error", items: this.view.items, error: message });
+      return { ok: false, error: { code: "transport", message } };
+    }
+  }
+
+  mutate(operation, options = {}) {
+    const guarded = async () => {
+      if (this.disposed) return DISPOSED;
+      if (options.seed !== false) {
+        const loaded = await this.ensure();
+        if (!loaded.ok) return loaded;
+        if (this.disposed) return DISPOSED;
+      }
+      try {
+        return await operation();
+      } catch (error) {
+        return {
+          ok: false,
+          error: {
+            code: "transport",
+            message: error instanceof Error ? error.message : "bookmark mutation failed",
+          },
+        };
+      }
+    };
+    const result = this.operationTail.then(guarded, guarded);
+    this.operationTail = result.then(
+      () => void 0,
+      () => void 0,
+    );
+    return result;
+  }
+
+  commit(key, item) {
+    const items = new Map(this.view.items);
+    if (item === null) items.delete(key);
+    else items.set(key, item);
+    this.publish({ status: "ready", items, error: null });
+  }
+
+  publish(view) {
+    this.view = Object.freeze(view);
+    for (const listener of this.listeners)
+      try {
+        listener();
+      } catch (error) {
+        console.error("[dsh-bookmarks] subscriber threw:", error);
+      }
   }
 }
 
@@ -843,7 +858,7 @@ class BookmarkStore {
 /** Per-message action button + note popover editor in the assistant action strip. */
 function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, useBookmarks, t }) {
   const item = useBookmarks((view) => view.items.get(keyOf(sessionId, messageId)));
-  const loadFailed = useBookmarks((view) => view.status === "cold" && view.error !== null);
+  const loadFailed = useBookmarks((view) => view.status === "error");
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
@@ -1466,9 +1481,9 @@ async function apply(ctx) {
           sessionId,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
-          bookmark: (msgId) => store.bookmark(sessionId, msgId),
-          update: (msgId, note, tags) => store.update(sessionId, msgId, note, tags),
-          remove: (msgId) => store.remove(sessionId, msgId),
+          bookmark: (messageId) => store.bookmark(sessionId, messageId),
+          update: (messageId, note, tags) => store.update(sessionId, messageId, note, tags),
+          remove: (messageId) => store.remove(sessionId, messageId),
         }),
       },
       BookmarkAction,
