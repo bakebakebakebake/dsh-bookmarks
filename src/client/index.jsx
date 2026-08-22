@@ -492,6 +492,42 @@ button[class*="trigger"]:hover, .VOzbGW_trigger:hover {
   white-space: nowrap;
 }
 
+/* When sidebar is collapsed (rail mode): only show the single centered Settings button */
+[data-sidebar-collapsed] .dyn-kbd-foot-btn,
+[class*="collapsed"] .dyn-kbd-foot-btn,
+[data-sidebar-collapsed] .dshbm_footerAction,
+[class*="collapsed"] .dshbm_footerAction {
+  display: none !important;
+}
+
+[data-sidebar-collapsed] div[class*="footArea"],
+[class*="collapsed"] div[class*="footArea"] {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  width: auto !important;
+}
+
+[data-sidebar-collapsed] div[class*="settingsArea"],
+[class*="collapsed"] div[class*="settingsArea"] {
+  width: auto !important;
+  flex: none !important;
+  display: flex !important;
+  justify-content: center !important;
+}
+
+[data-sidebar-collapsed] button[class*="trigger"],
+[data-sidebar-collapsed] .VOzbGW_trigger,
+[class*="collapsed"] button[class*="trigger"],
+[class*="collapsed"] .VOzbGW_trigger {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  margin: 4px 0 !important;
+  justify-content: center !important;
+}
+
 .dshbm_actionWrap {
   position: relative;
   display: inline-flex;
@@ -1114,6 +1150,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
 
 /** Sidebar footer toggle for the bookmark center. */
 function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
+  if (!wide) return null;
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
   const seed = useCallback(() => {
@@ -1136,7 +1173,7 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
       }}
     >
       <IconArchiveOutline20 size={16} />
-      {wide && <span className={css.footerLabel}>{label}</span>}
+      <span className={css.footerLabel}>{label}</span>
     </button>
   );
 }
