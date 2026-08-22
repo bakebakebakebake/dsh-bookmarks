@@ -8,18 +8,19 @@ Bookmark assistant replies in [DeepSeek Harness](https://github.com/deepseek-ai/
 
 ## Screenshots
 
-![Bookmark action on an assistant reply](docs/screenshot-actions.png)
-
 ![The standalone bookmark center](docs/screenshot-center.png)
+
+![Bookmark details and in-place WYSIWYG live editor](docs/screenshot-detail.png)
 
 ## Features
 
-- **Per-message bookmark** — an archive button on each finalized assistant reply (right next to the 👍/👎 feedback buttons), with an inline editor for a note and comma-separated tags.
-- **Server-derived snippet** — the bookmark stores a text preview of the actual reply, so the center stays useful even without a note.
-- **Cross-session center** — one panel listing bookmarks from all sessions and workspaces, with full-text search, tag filter, inline editing and deletion.
-- **Jump back** — every entry opens its session in one click.
-- **Markdown export** — one click downloads all bookmarks as `dsh-bookmarks.md`.
-- **Keyboard** — `Alt+B` toggles the center from anywhere.
+- **Per-message bookmark** — an archive button on each finalized assistant reply, with an inline editor for a note and comma-separated tags.
+- **Full Markdown rendering** — completely preserves full rich Markdown formatting (multi-level headings, lists, code blocks, LaTeX math, tables, blockquotes).
+- **In-place WYSIWYG live editing** — single-column immersive reading & in-place editing in detail modal; click any block/code to edit with real-time syntax highlighting.
+- **Cross-session center** — unified panel listing bookmarks from all sessions and workspaces, with workspace/session/time/tag multi-filtering and instant search.
+- **Jump back to session** — one click opens the original session from cards or the detail modal.
+- **Markdown export** — one click downloads all bookmarks formatted cleanly as `dsh-bookmarks.md`.
+- **Keyboard shortcut** — `Alt+B` toggles the center from anywhere.
 - **Safe writes** — per-item compare-and-set versions (multi-tab safe), server-side validation, and durable storage via the DSH storage domain.
 
 ## Install
