@@ -5,8 +5,8 @@
 //   an inline note/tags editor.
 // - A bookmark center positioned on the right of the sidebar (leaving the sidebar
 //   intact and fully interactive), mounted on the app shell's `shell.overlay` slot,
-//   with search, multi-dimensional filters (workspace, session, time, tags),
-//   Markdown rendering, session jump, inline editing and Markdown export.
+//   with search, native DSH multi-filters (workspace, session, time, tags),
+//   Markdown rendering, detail modal, inline editing and Markdown export.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   Button,
@@ -21,10 +21,13 @@ import {
   IconDownloadOutline16,
   IconEditOutline16,
   IconFolderOpenOutline16,
+  IconInspectOutline12,
   IconRightUpOutline14,
   IconSearchOutline16,
   IconTrashOutline16,
   MarkdownText,
+  Menu,
+  Modal,
   Pill,
   Tooltip,
 } from "@deepseek-ai/dsh-client-ui-primitives";
@@ -197,6 +200,15 @@ const cssText = `
   flex-wrap: wrap;
 }
 
+.dshbm_filterButton {
+  font-size: 12px !important;
+  color: var(--dsw-alias-label-primary) !important;
+  height: 32px !important;
+  padding: 0 10px !important;
+  border-radius: 8px !important;
+  background: var(--dsw-alias-bg-layer-1) !important;
+}
+
 .dshbm_searchWrap {
   display: flex;
   align-items: center;
@@ -263,27 +275,6 @@ const cssText = `
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.dshbm_select {
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  font-family: inherit;
-  outline: none;
-  cursor: pointer;
-  flex-shrink: 0;
-  max-width: 170px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.dshbm_select:focus {
-  border-color: var(--dsw-alias-brand-primary);
-}
-
 .dshbm_tags {
   display: flex;
   gap: 6px;
@@ -327,7 +318,7 @@ const cssText = `
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   color: var(--dsw-alias-label-secondary);
   cursor: pointer;
@@ -392,7 +383,7 @@ const cssText = `
 }
 
 .dshbm_snippetClamped {
-  max-height: 130px;
+  max-height: 140px;
   overflow: hidden;
   position: relative;
   font-size: 14px;
@@ -470,7 +461,7 @@ const cssText = `
 .dshbm_metaRight {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
 }
 
 .dshbm_time {
@@ -620,6 +611,78 @@ const cssText = `
 
 .dshbm_emptyIcon {
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* Detail Modal Styles */
+.dshbm_detailModal {
+  max-width: 760px !important;
+  width: 90vw !important;
+}
+
+.dshbm_detailModalBody {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 8px 4px 16px;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.dshbm_detailMetaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  flex-wrap: wrap;
+}
+
+.dshbm_detailSessionInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_detailFullMarkdown {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  padding: 16px 20px;
+}
+
+.dshbm_detailSection {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dshbm_detailModalFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.dshbm_detailModalFooterLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dshbm_detailModalFooterRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 /* Sidebar footer buttons styling */
@@ -848,12 +911,12 @@ const css = {
   toolbar: "dshbm_toolbar",
   toolbarRow: "dshbm_toolbarRow",
   filterRow: "dshbm_filterRow",
+  filterButton: "dshbm_filterButton",
   searchWrap: "dshbm_searchWrap",
   searchIcon: "dshbm_searchIcon",
   searchInput: "dshbm_searchInput",
   searchKeyHint: "dshbm_searchKeyHint",
   searchClear: "dshbm_searchClear",
-  select: "dshbm_select",
   tags: "dshbm_tags",
   list: "dshbm_list",
   card: "dshbm_card",
@@ -887,6 +950,15 @@ const css = {
   deleteConfirm: "dshbm_deleteConfirm",
   deleteConfirmText: "dshbm_deleteConfirmText",
   deleteConfirmBtn: "dshbm_deleteConfirmBtn",
+  detailModal: "dshbm_detailModal",
+  detailModalBody: "dshbm_detailModalBody",
+  detailMetaRow: "dshbm_detailMetaRow",
+  detailSessionInfo: "dshbm_detailSessionInfo",
+  detailFullMarkdown: "dshbm_detailFullMarkdown",
+  detailSection: "dshbm_detailSection",
+  detailModalFooter: "dshbm_detailModalFooter",
+  detailModalFooterLeft: "dshbm_detailModalFooterLeft",
+  detailModalFooterRight: "dshbm_detailModalFooterRight",
   empty: "dshbm_empty",
   emptyIcon: "dshbm_emptyIcon",
   footerAction: "dshbm_footerAction",
@@ -915,6 +987,7 @@ const zh = {
   "action.edit": "编辑收藏",
   "action.delete": "删除",
   "action.jump": "跳转会话",
+  "action.viewDetail": "查看详情",
   "note.placeholder": "添加收藏备注（可选）",
   "note.aria": "收藏备注",
   "note.save": "保存",
@@ -945,6 +1018,7 @@ const zh = {
   "center.confirmDelete": "确认删除此收藏？",
   "center.confirm": "确定",
   "center.clearFilters": "清空筛选",
+  "detail.title": "收藏详情",
   "export.exportedAt": "导出时间",
   "export.session": "会话",
   "export.tags": "标签",
@@ -964,6 +1038,7 @@ const en = {
   "action.edit": "Edit bookmark",
   "action.delete": "Delete",
   "action.jump": "Open session",
+  "action.viewDetail": "View Details",
   "note.placeholder": "Add a note (optional)",
   "note.aria": "Bookmark note",
   "note.save": "Save",
@@ -994,6 +1069,7 @@ const en = {
   "center.confirmDelete": "Delete this bookmark?",
   "center.confirm": "Confirm",
   "center.clearFilters": "Clear filters",
+  "detail.title": "Bookmark Details",
   "export.exportedAt": "Exported at",
   "export.session": "Session",
   "export.tags": "Tags",
@@ -1476,6 +1552,39 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
   );
 }
 
+/** Native DSH Dropdown Select using Menu primitive. */
+function FilterDropdown({ label, value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const current = options.find((o) => o.value === value) || options[0];
+
+  return (
+    <Menu
+      open={open}
+      onClose={() => setOpen(false)}
+      selectedId={value}
+      onSelect={(id) => {
+        onChange(id);
+        setOpen(false);
+      }}
+      items={options.map((opt) => ({
+        id: opt.value,
+        label: opt.label,
+      }))}
+      anchor={
+        <Button
+          variant="outline"
+          size="sm"
+          className={css.filterButton}
+          iconRight={<IconChevronDownOutline14 size={11} />}
+          onClick={() => setOpen(!open)}
+        >
+          {current?.label || label}
+        </Button>
+      }
+    />
+  );
+}
+
 /** Renders snippet with MarkdownText and robust expand/collapse support. */
 function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
   const contentRef = useRef(null);
@@ -1564,6 +1673,8 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const [timeFilter, setTimeFilter] = useState("all");
   const [sortOrder, setSortOrder] = useState("newest");
   const [editingKey, setEditingKey] = useState(null);
+  const [detailItem, setDetailItem] = useState(null);
+  const [isDetailEditing, setIsDetailEditing] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
   const [pendingKey, setPendingKey] = useState(null);
@@ -1600,6 +1711,11 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === "Escape") {
+        if (detailItem !== null) {
+          setDetailItem(null);
+          setIsDetailEditing(false);
+          return;
+        }
         if (editingKey !== null) {
           setEditingKey(null);
           return;
@@ -1618,7 +1734,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [editingKey, deleteConfirmKey, onClose]);
+  }, [detailItem, editingKey, deleteConfirmKey, onClose]);
 
   const items = useMemo(() => [...view.items.values()], [view]);
 
@@ -1672,25 +1788,19 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     const startOfToday = new Date().setHours(0, 0, 0, 0);
 
     const result = items.filter((item) => {
-      // Tag filter
       if (tagFilter !== null && !item.tags?.includes(tagFilter)) return false;
 
       const info = getSessionInfo?.(item.sessionId);
       const cwd = info?.cwd || "";
       const sessionTitle = info?.title || "";
 
-      // Workspace filter
       if (workspaceFilter !== "all" && cwd !== workspaceFilter) return false;
-
-      // Session filter
       if (sessionFilter !== "all" && item.sessionId !== sessionFilter) return false;
 
-      // Time filter
       if (timeFilter === "today" && item.createdAt < startOfToday) return false;
       if (timeFilter === "week" && item.createdAt < now - 7 * 86400 * 1000) return false;
       if (timeFilter === "month" && item.createdAt < now - 30 * 86400 * 1000) return false;
 
-      // Query filter
       if (q === "") return true;
       const text = `${item.snippet} ${item.note ?? ""} ${item.tags?.join(" ")} ${item.sessionId} ${sessionTitle} ${cwd}`.toLowerCase();
       return text.includes(q);
@@ -1747,6 +1857,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     if (result.ok) {
       setFailure(null);
       setEditingKey(null);
+      setIsDetailEditing(false);
       setDeleteConfirmKey(null);
       return;
     }
@@ -1799,6 +1910,35 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
       setDraftTags([...existing, tag].join(", "));
     }
   };
+
+  const workspaceOptions = useMemo(() => [
+    { value: "all", label: t("center.filterWorkspaceAll") },
+    ...workspaces.map((w) => ({ value: w.path, label: w.name })),
+  ], [workspaces, t]);
+
+  const sessionOptions = useMemo(() => [
+    { value: "all", label: t("center.filterSessionAll") },
+    ...sessions.map((s) => ({ value: s.id, label: s.title })),
+  ], [sessions, t]);
+
+  const timeOptions = useMemo(() => [
+    { value: "all", label: t("center.filterTimeAll") },
+    { value: "today", label: t("center.filterTimeToday") },
+    { value: "week", label: t("center.filterTimeWeek") },
+    { value: "month", label: t("center.filterTimeMonth") },
+  ], [t]);
+
+  const sortOptions = useMemo(() => [
+    { value: "newest", label: t("center.sortNewest") },
+    { value: "oldest", label: t("center.sortOldest") },
+  ], [t]);
+
+  const detailKey = detailItem ? keyOf(detailItem.sessionId, detailItem.messageId) : null;
+  const detailInfo = detailItem ? getSessionInfo?.(detailItem.sessionId) : null;
+  const detailSessionTitle = detailInfo?.title || `会话 ${detailItem?.sessionId.slice(0, 8)}`;
+  const detailCwd = detailInfo?.cwd || "";
+  const detailWorkspaceName = detailCwd ? detailCwd.split("/").filter(Boolean).pop() || detailCwd : "";
+  const isDetailCopied = detailKey ? copiedKey === detailKey : false;
 
   return (
     <div
@@ -1893,58 +2033,36 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
 
             <div className={css.filterRow}>
               {workspaces.length > 0 && (
-                <select
-                  className={css.select}
+                <FilterDropdown
+                  label={t("center.filterWorkspaceAll")}
                   value={workspaceFilter}
-                  onChange={(e) => setWorkspaceFilter(e.target.value)}
-                  title="按工作目录筛选"
-                >
-                  <option value="all">{t("center.filterWorkspaceAll")}</option>
-                  {workspaces.map(({ path, name }) => (
-                    <option key={path} value={path}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                  options={workspaceOptions}
+                  onChange={setWorkspaceFilter}
+                />
               )}
 
               {sessions.length > 0 && (
-                <select
-                  className={css.select}
+                <FilterDropdown
+                  label={t("center.filterSessionAll")}
                   value={sessionFilter}
-                  onChange={(e) => setSessionFilter(e.target.value)}
-                  title="按会话筛选"
-                >
-                  <option value="all">{t("center.filterSessionAll")}</option>
-                  {sessions.map(({ id, title }) => (
-                    <option key={id} value={id}>
-                      {title}
-                    </option>
-                  ))}
-                </select>
+                  options={sessionOptions}
+                  onChange={setSessionFilter}
+                />
               )}
 
-              <select
-                className={css.select}
+              <FilterDropdown
+                label={t("center.filterTimeAll")}
                 value={timeFilter}
-                onChange={(e) => setTimeFilter(e.target.value)}
-                title="按时间筛选"
-              >
-                <option value="all">{t("center.filterTimeAll")}</option>
-                <option value="today">{t("center.filterTimeToday")}</option>
-                <option value="week">{t("center.filterTimeWeek")}</option>
-                <option value="month">{t("center.filterTimeMonth")}</option>
-              </select>
+                options={timeOptions}
+                onChange={setTimeFilter}
+              />
 
-              <select
-                className={css.select}
+              <FilterDropdown
+                label={t("center.sortNewest")}
                 value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-                title="排序方式"
-              >
-                <option value="newest">{t("center.sortNewest")}</option>
-                <option value="oldest">{t("center.sortOldest")}</option>
-              </select>
+                options={sortOptions}
+                onChange={setSortOrder}
+              />
 
               {hasActiveFilters && (
                 <Button
@@ -2024,14 +2142,14 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                         className={css.cardSession}
                         onClick={() => jumpTo(item.sessionId)}
                       >
-                        <IconFolderOpenOutline16 size={13} className={css.sessionIcon} />
+                        <IconFolderOpenOutline16 size={14} className={css.sessionIcon} />
                         <span className={css.sessionTitleText}>{sessionTitle}</span>
                         {workspaceName && (
                           <span className={css.workspaceBadge} title={cwd}>
                             {workspaceName}
                           </span>
                         )}
-                        <IconRightUpOutline14 size={11} className={css.jumpSmallIcon} />
+                        <IconRightUpOutline14 size={14} className={css.jumpSmallIcon} />
                       </span>
                     </Tooltip>
                     <span className={css.time}>
@@ -2136,14 +2254,17 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                           </Button>
                         </Tooltip>
 
-                        <Tooltip label={t("action.jump")}>
+                        <Tooltip label={t("action.viewDetail")}>
                           <Button
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
-                            icon={<IconRightUpOutline14 size={12} />}
-                            onClick={() => jumpTo(item.sessionId)}
+                            icon={<IconInspectOutline12 size={13} />}
+                            onClick={() => {
+                              setDetailItem(item);
+                              setIsDetailEditing(false);
+                            }}
                           >
-                            {t("action.jump")}
+                            {t("action.viewDetail")}
                           </Button>
                         </Tooltip>
 
@@ -2207,6 +2328,158 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
           )}
         </div>
       </div>
+
+      {/* Detail Modal */}
+      {detailItem !== null && (
+        <Modal
+          open={true}
+          onClose={() => {
+            setDetailItem(null);
+            setIsDetailEditing(false);
+          }}
+          title={t("detail.title")}
+          closeLabel={t("note.cancel")}
+          className={css.detailModal}
+          footer={
+            <div className={css.detailModalFooter}>
+              <div className={css.detailModalFooterLeft}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<IconRightUpOutline14 size={14} />}
+                  onClick={() => {
+                    jumpTo(detailItem.sessionId);
+                  }}
+                >
+                  {t("action.jump")}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={isDetailCopied ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
+                  onClick={() => copyContent(detailKey, detailItem.snippet)}
+                >
+                  {isDetailCopied ? t("center.copied") : t("center.copy")}
+                </Button>
+              </div>
+              <div className={css.detailModalFooterRight}>
+                {isDetailEditing ? (
+                  <>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      icon={<IconCheckOutline16 />}
+                      disabled={pendingKey === detailKey}
+                      onClick={() => {
+                        saveEdit(detailItem);
+                        setIsDetailEditing(false);
+                      }}
+                    >
+                      {t("note.save")}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setIsDetailEditing(false)}
+                    >
+                      {t("note.cancel")}
+                    </Button>
+                  </>
+                ) : (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<IconEditOutline16 size={13} />}
+                    onClick={() => {
+                      setIsDetailEditing(true);
+                      setDraftNote(detailItem.note ?? "");
+                      setDraftTags((detailItem.tags ?? []).join(", "));
+                    }}
+                  >
+                    {t("center.editNote")}
+                  </Button>
+                )}
+              </div>
+            </div>
+          }
+        >
+          <div className={css.detailModalBody}>
+            <div className={css.detailMetaRow}>
+              <span className={css.detailSessionInfo}>
+                <IconFolderOpenOutline16 size={14} className={css.sessionIcon} />
+                <span>{detailSessionTitle}</span>
+                {detailWorkspaceName && (
+                  <span className={css.workspaceBadge} title={detailCwd}>
+                    {detailWorkspaceName}
+                  </span>
+                )}
+              </span>
+              <span className={css.time}>
+                {new Date(detailItem.createdAt).toLocaleString()}
+              </span>
+            </div>
+
+            <div className={css.detailFullMarkdown}>
+              <MarkdownText text={detailItem.snippet} />
+            </div>
+
+            <div className={css.detailSection}>
+              {isDetailEditing ? (
+                <div className={css.cardEdit}>
+                  <div className={css.editLabel}>编辑备注：</div>
+                  <textarea
+                    className={css.editArea}
+                    rows={3}
+                    placeholder={t("note.placeholder")}
+                    value={draftNote}
+                    onChange={(e) => setDraftNote(e.target.value)}
+                  />
+                  <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
+                  <input
+                    className={css.editInput}
+                    placeholder={t("tags.placeholder")}
+                    value={draftTags}
+                    onChange={(e) => setDraftTags(e.target.value)}
+                  />
+                  {allTags.length > 0 && (
+                    <div className={css.quickTags}>
+                      <span className={css.quickTagHint}>常用标签：</span>
+                      {allTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          className={css.quickTagBtn}
+                          onClick={() => addQuickTag(tag)}
+                        >
+                          +{tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {detailItem.note && (
+                    <div className={css.note}>
+                      <div className={css.noteTitle}>备注</div>
+                      <div>{detailItem.note}</div>
+                    </div>
+                  )}
+                  {detailItem.tags?.length > 0 && (
+                    <div className={css.rowTags}>
+                      {detailItem.tags.map((tag) => (
+                        <span className={css.rowTag} key={tag}>
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }
