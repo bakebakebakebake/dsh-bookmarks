@@ -393,51 +393,28 @@ const cssText = `
 }
 
 .dshbm_footerAction {
-  box-sizing: border-box;
+  position: relative;
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
-  width: calc(100% + 4px);
-  height: 40px;
-  color: var(--dsw-alias-label-primary);
   background: transparent;
   border: none;
-  border-radius: 12px;
-  flex: none;
+  border-radius: 8px;
+  padding: 6px;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  margin: 2px -2px;
-  padding: 0 10px 0 8px;
+  gap: 6px;
   font-family: inherit;
-  font-size: 14px;
-  line-height: 22px;
-  display: flex;
-  overflow: hidden;
-  transition: background var(--ds-transition-duration-slow, 0.15s);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .dshbm_footerAction:hover {
-  background: var(--dsw-specific-sidebar-nav-item-hover);
-}
-
-.dshbm_footerActive {
-  background: var(--dsw-specific-sidebar-nav-item-active);
-  font-weight: 500;
-}
-
-.dshbm_footerRail {
-  border-radius: 12px;
-  justify-content: center;
-  gap: 0;
-  width: 36px;
-  height: 36px;
-  margin: 4px auto;
-  padding: 0;
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
 }
 
 .dshbm_footerLabel {
-  font-size: 14px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 13px;
 }
 
 .dshbm_actionWrap {
@@ -536,8 +513,6 @@ const css = {
   empty: "dshbm_empty",
   emptyIcon: "dshbm_emptyIcon",
   footerAction: "dshbm_footerAction",
-  footerActive: "dshbm_footerActive",
-  footerRail: "dshbm_footerRail",
   footerLabel: "dshbm_footerLabel",
   actionWrap: "dshbm_actionWrap",
   action: "dshbm_action",
@@ -1064,7 +1039,6 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
 
 /** Sidebar footer toggle for the bookmark center. */
 function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
-  const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
   const seed = useCallback(() => {
@@ -1076,25 +1050,19 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
   const label = t("center.title");
 
   return (
-    <Tooltip label={label} disabled={wide} delayMs={500}>
-      <button
-        type="button"
-        className={clsx(css.footerAction, !wide && css.footerRail, open && css.footerActive)}
-        aria-label={label}
-        aria-pressed={open}
-        onClick={() => {
-          seed();
-          centerOpen.toggle();
-        }}
-      >
-        {open ? (
-          <IconArchiveFill20 size={wide ? 16 : 18} />
-        ) : (
-          <IconArchiveOutline20 size={wide ? 16 : 18} />
-        )}
-        {wide && <span className={css.footerLabel}>{label}</span>}
-      </button>
-    </Tooltip>
+    <button
+      type="button"
+      className={css.footerAction}
+      aria-label={label}
+      title={label}
+      onClick={() => {
+        seed();
+        centerOpen.toggle();
+      }}
+    >
+      <IconArchiveOutline20 size={16} />
+      {wide && <span className={css.footerLabel}>{label}</span>}
+    </button>
   );
 }
 
