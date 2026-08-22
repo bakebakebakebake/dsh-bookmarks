@@ -812,13 +812,78 @@ const cssText = `
 }
 
 .dshbm_typoraEditorCard {
-  border: 1px solid var(--dsw-alias-border-l2);
+  border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
   padding: 16px 20px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.dshbm_liveDoc {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 280px;
+}
+
+.dshbm_liveBlockWrapper {
+  position: relative;
+  border-radius: 8px;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  transition: background 0.15s, box-shadow 0.15s;
+  cursor: text;
+}
+
+.dshbm_liveBlockWrapper:hover:not(.dshbm_liveBlockActive) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  outline: 1px dashed var(--dsw-alias-border-l2);
+}
+
+.dshbm_liveBlockActive {
+  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--dsw-alias-brand-primary);
+  padding: 6px;
+}
+
+.dshbm_blockTextarea {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: vertical;
+  padding: 4px;
+  box-sizing: border-box;
+}
+
+.dshbm_blockHint {
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+  margin-top: 4px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.dshbm_addBlockBtn {
+  align-self: center;
+  margin-top: 8px;
+  font-size: 12px !important;
+  color: var(--dsw-alias-label-secondary) !important;
+  border: 1px dashed var(--dsw-alias-border-l2) !important;
+}
+
+.dshbm_addBlockBtn:hover {
+  color: var(--dsw-alias-brand-primary) !important;
+  border-color: var(--dsw-alias-brand-primary) !important;
+  background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 .dshbm_typoraStatusBar {
@@ -1175,6 +1240,12 @@ const css = {
   toolDivider: "dshbm_toolDivider",
   typoraEditorCard: "dshbm_typoraEditorCard",
   typoraStatusBar: "dshbm_typoraStatusBar",
+  liveDoc: "dshbm_liveDoc",
+  liveBlockWrapper: "dshbm_liveBlockWrapper",
+  liveBlockActive: "dshbm_liveBlockActive",
+  blockTextarea: "dshbm_blockTextarea",
+  blockHint: "dshbm_blockHint",
+  addBlockBtn: "dshbm_addBlockBtn",
   detailModalFooter: "dshbm_detailModalFooter",
   detailModalFooterLeft: "dshbm_detailModalFooterLeft",
   detailModalFooterRight: "dshbm_detailModalFooterRight",
@@ -1924,6 +1995,152 @@ function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
   );
 }
 
+function splitMarkdownBlocks(text) {
+  if (!text) return [];
+  const lines = text.split("\n");
+  const blocks = [];
+  let current = [];
+  let inCodeBlock = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith("```")) {
+      inCodeBlock = !inCodeBlock;
+      current.push(line);
+      if (!inCodeBlock) {
+        blocks.push(current.join("\n"));
+        current = [];
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      current.push(line);
+      continue;
+    }
+
+    // Structural block boundaries:
+    if (trimmed.startsWith("#") || trimmed === "---" || trimmed === "***") {
+      if (current.length > 0) {
+        blocks.push(current.join("\n"));
+        current = [];
+      }
+      blocks.push(line);
+      continue;
+    }
+
+    if (trimmed === "") {
+      if (current.length > 0) {
+        blocks.push(current.join("\n"));
+        current = [];
+      }
+      continue;
+    }
+
+    current.push(line);
+  }
+
+  if (current.length > 0) {
+    blocks.push(current.join("\n"));
+  }
+
+  return blocks.map((raw, idx) => ({ id: "b_" + idx + "_" + Math.random().toString(36).slice(2, 7), text: raw }));
+}
+
+function joinMarkdownBlocks(blocks) {
+  return blocks.map((b) => b.text.trim()).filter(Boolean).join("\n\n");
+}
+
+/** In-place Typora WYSIWYG block editor */
+function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBlockId }) {
+  const handleBlockChange = (id, newText) => {
+    onBlocksChange(blocks.map((b) => (b.id === id ? { ...b, text: newText } : b)));
+  };
+
+  const handleAddBlock = () => {
+    const newId = "b_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+    const newBlocks = [...blocks, { id: newId, text: "" }];
+    onBlocksChange(newBlocks);
+    setActiveBlockId(newId);
+  };
+
+  const handleDeleteBlock = (id, e) => {
+    e.stopPropagation();
+    onBlocksChange(blocks.filter((b) => b.id !== id));
+    if (activeBlockId === id) setActiveBlockId(null);
+  };
+
+  return (
+    <div className={css.liveDoc}>
+      {blocks.map((block) => {
+        const isActive = activeBlockId === block.id;
+
+        return (
+          <div
+            key={block.id}
+            className={clsx(css.liveBlockWrapper, isActive && css.liveBlockActive)}
+            onClick={() => {
+              if (!isActive) setActiveBlockId(block.id);
+            }}
+          >
+            {isActive ? (
+              <div onClick={(e) => e.stopPropagation()}>
+                <textarea
+                  autoFocus
+                  className={css.blockTextarea}
+                  value={block.text}
+                  rows={Math.max(2, block.text.split("\n").length + 1)}
+                  placeholder="输入 Markdown 内容..."
+                  onChange={(e) => handleBlockChange(block.id, e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
+                      e.preventDefault();
+                      setActiveBlockId(null);
+                    }
+                  }}
+                />
+                <div className={css.blockHint}>
+                  <span>按 Cmd/Ctrl+Enter 或点击空白处完成排版</span>
+                  <div className={css.toolbarGroup}>
+                    <button
+                      type="button"
+                      className={css.toolBtn}
+                      style={{ color: "var(--dsw-alias-state-error-primary)" }}
+                      onClick={(e) => handleDeleteBlock(block.id, e)}
+                    >
+                      删除该段
+                    </button>
+                    <button
+                      type="button"
+                      className={css.toolBtn}
+                      style={{ color: "var(--dsw-alias-brand-primary)", fontWeight: 600 }}
+                      onClick={() => setActiveBlockId(null)}
+                    >
+                      完成
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <MarkdownText text={prepareMarkdownText(block.text || "(点击编辑此段落)")} />
+            )}
+          </div>
+        );
+      })}
+
+      <button
+        type="button"
+        className={clsx(css.addBlockBtn, css.toolBtn)}
+        onClick={handleAddBlock}
+      >
+        + 添加新段落
+      </button>
+    </div>
+  );
+}
+
 /** Generate markdown export content. */
 function generateMarkdown(items, getSessionInfo) {
   const lines = ["# DSH 收藏导出", "", `> 导出时间: ${new Date().toLocaleString()}`, ""];
@@ -1983,6 +2200,8 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const [detailItem, setDetailItem] = useState(null);
   const [isDetailEditing, setIsDetailEditing] = useState(false);
   const [editMode, setEditMode] = useState("typora"); // "typora" | "split" | "source"
+  const [blocks, setBlocks] = useState([]);
+  const [activeBlockId, setActiveBlockId] = useState(null);
   const [draftSnippet, setDraftSnippet] = useState("");
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
@@ -1992,6 +2211,15 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const editorTextareaRef = useRef(null);
 
   const applyFormat = (prefix, suffix = "") => {
+    if (editMode === "typora" && activeBlockId) {
+      setBlocks((prev) =>
+        prev.map((b) => {
+          if (b.id !== activeBlockId) return b;
+          return { ...b, text: prefix + (b.text || "文本") + suffix };
+        })
+      );
+      return;
+    }
     const el = editorTextareaRef.current;
     if (!el) return;
     const start = el.selectionStart;
@@ -2198,10 +2426,31 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const openDetail = (item, startInEdit = false) => {
     setFailure(null);
     setDetailItem(item);
-    setDraftSnippet(prepareMarkdownText(item.snippet || ""));
+    const initialText = prepareMarkdownText(item.snippet || "");
+    setDraftSnippet(initialText);
+    setBlocks(splitMarkdownBlocks(initialText));
+    setActiveBlockId(null);
     setDraftNote(item.note ?? "");
     setDraftTags((item.tags ?? []).join(", "));
     setIsDetailEditing(startInEdit);
+    setEditMode("typora");
+  };
+
+  const handleBlocksChange = (newBlocks) => {
+    setBlocks(newBlocks);
+    setDraftSnippet(joinMarkdownBlocks(newBlocks));
+  };
+
+  const switchEditMode = (mode) => {
+    if (mode === "typora") {
+      setBlocks(splitMarkdownBlocks(draftSnippet));
+      setActiveBlockId(null);
+    } else {
+      if (blocks.length > 0) {
+        setDraftSnippet(joinMarkdownBlocks(blocks));
+      }
+    }
+    setEditMode(mode);
   };
 
   const saveDetailEdit = async (item) => {
@@ -2214,7 +2463,10 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
       .split(/[,，]/)
       .map((tag) => tag.trim())
       .filter(Boolean);
-    const snippet = draftSnippet.trim() || target.snippet;
+    const snippet =
+      editMode === "typora" && blocks.length > 0
+        ? joinMarkdownBlocks(blocks)
+        : (draftSnippet.trim() || target.snippet);
 
     snippetCache.set(key, snippet);
 
@@ -2773,21 +3025,21 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                     <button
                       type="button"
                       className={clsx(css.editModeBtn, editMode === "typora" && css.editModeBtnActive)}
-                      onClick={() => setEditMode("typora")}
+                      onClick={() => switchEditMode("typora")}
                     >
-                      即时编辑 (Typora)
+                      就地即时编辑 (Typora)
                     </button>
                     <button
                       type="button"
                       className={clsx(css.editModeBtn, editMode === "split" && css.editModeBtnActive)}
-                      onClick={() => setEditMode("split")}
+                      onClick={() => switchEditMode("split")}
                     >
                       分屏对照
                     </button>
                     <button
                       type="button"
                       className={clsx(css.editModeBtn, editMode === "source" && css.editModeBtnActive)}
-                      onClick={() => setEditMode("source")}
+                      onClick={() => switchEditMode("source")}
                     >
                       纯源码
                     </button>
@@ -2919,24 +3171,24 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   </div>
                 </div>
               ) : (
-                /* editMode === "typora" */
+                /* editMode === "typora" (True In-Place Block Editor) */
                 <div className={css.detailSection}>
                   <div className={css.typoraEditorCard}>
                     <div className={css.splitHeader}>
-                      <span>即时排版编辑区</span>
-                      <span className={css.time}>选中文本可点击上方工具栏快速加粗、标题、公式</span>
+                      <span>所见即所得即时渲染</span>
+                      <span className={css.time}>💡 点击下方任意标题、段落直接就地修改</span>
                     </div>
-                    <textarea
-                      ref={editorTextareaRef}
-                      className={css.detailSnippetTextarea}
-                      rows={12}
-                      placeholder="输入或修改收藏正文..."
-                      value={draftSnippet}
-                      onChange={(e) => setDraftSnippet(e.target.value)}
+
+                    <TyporaLiveEditor
+                      blocks={blocks}
+                      onBlocksChange={handleBlocksChange}
+                      activeBlockId={activeBlockId}
+                      setActiveBlockId={setActiveBlockId}
                     />
+
                     <div className={css.typoraStatusBar}>
-                      <span>字数统计: {draftSnippet.length} 字符 · {draftSnippet.split("\n").length} 行</span>
-                      <span>Typora 即时编辑模式</span>
+                      <span>字数统计: {draftSnippet.length} 字符 · {blocks.length} 个内容块</span>
+                      <span>Typora 就地即时编辑模式</span>
                     </div>
 
                     <div className={css.editLabel}>编辑备注：</div>
