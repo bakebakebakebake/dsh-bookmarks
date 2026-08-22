@@ -3,11 +3,12 @@
 //
 // - A bookmark action in the `conversation.chat.assistant-actions` strip with
 //   an inline note/tags editor.
-// - A standalone full-screen bookmark center mounted on the app shell's
-//   `shell.overlay` slot (toggle: sidebar footer button or Alt+B), with
-//   search, tag filter, session jump, inline editing and Markdown export.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+// - A bookmark center positioned on the right of the sidebar (leaving the sidebar
+//   intact and fully interactive), mounted on the app shell's `shell.overlay` slot,
+//   with search, tag filters, session jump, inline editing and Markdown export.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  Button,
   IconArchiveOutline20,
   IconCheckOutline16,
   IconChevronLeftOutline14,
@@ -17,114 +18,499 @@ import {
   IconRightUpOutline16,
   IconSearchOutline16,
   IconTrashOutline16,
+  Pill,
   Tooltip,
 } from "@deepseek-ai/dsh-client-ui-primitives";
 import { TYPERT_REMOTE } from "../../lib/typert.remote-client.js";
 
+function clsx(...args) {
+  return args
+    .flat()
+    .filter((x) => typeof x === "string" && x.length > 0)
+    .join(" ");
+}
+
 // ── styles ───────────────────────────────────────────────────────────────────
 
 const cssText = `
-.dshbm_action{width:28px;height:28px;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;border-radius:28px;justify-content:center;align-items:center;padding:6px;display:inline-flex}
-.dshbm_action:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_action:disabled{cursor:default;opacity:.4}
-.dshbm_action[data-active]{color:#4d6bfe}
-.dshbm_editor{align-items:flex-start;gap:6px;display:inline-flex;flex-wrap:wrap}
-.dshbm_field{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);width:240px;color:var(--dsw-alias-label-primary);font:inherit;resize:vertical;border-radius:8px;padding:6px 8px;font-size:13px}
-.dshbm_field:focus{outline:1px solid #4d6bfe}
-.dshbm_btn{cursor:pointer;border:none;border-radius:14px;height:28px;padding:0 10px;font-size:13px}
-.dshbm_btn:disabled{cursor:default;opacity:.4}
-.dshbm_save{background:#4d6bfe;color:#fff}
-.dshbm_save:hover{background:#3a56e4}
-.dshbm_cancel{color:var(--dsw-alias-label-secondary);background:0 0}
-.dshbm_cancel:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_danger{color:var(--dsw-alias-label-secondary);background:0 0}
-.dshbm_danger:hover{background:var(--dsw-alias-bg-layer-1);color:#e5484d}
-.dshbm_failure{color:var(--dsw-alias-label-secondary);padding-left:4px;font-size:13px;line-height:28px}
-.dshbm_footerAction{position:relative;color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;border-radius:8px;padding:6px;display:inline-flex;align-items:center;gap:6px}
-.dshbm_footerLabel{font-size:13px}
-.dshbm_footerAction:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_badge{display:none}
-.dshbm_overlay{position:fixed;inset:0;z-index:120;display:flex;flex-direction:column;background:var(--dsw-alias-bg-base);pointer-events:auto;color:var(--dsw-alias-label-primary)}
-.dshbm_head{display:flex;align-items:center;gap:10px;padding:16px 32px;background:var(--dsw-alias-bg-layer-1);border-bottom:1px solid var(--dsw-alias-border-l2)}
-.dshbm_back{display:inline-flex;align-items:center;gap:4px;cursor:pointer;background:0 0;border:none;border-radius:8px;padding:5px 10px 5px 6px;color:var(--dsw-alias-label-secondary);font-size:13px;font-family:inherit}
-.dshbm_back:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_headIcon{color:#4d6bfe;display:inline-flex}
-.dshbm_title{flex:1;font-size:17px;font-weight:600;color:var(--dsw-alias-label-primary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dshbm_count{font-size:12px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);border-radius:10px;padding:2px 10px;line-height:18px}
-.dshbm_close{color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;border-radius:8px;padding:6px;display:inline-flex}
-.dshbm_close:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_body{flex:1;overflow-y:auto;padding:24px 32px 48px;display:flex;justify-content:center;align-items:flex-start}
-.dshbm_inner{width:100%;max-width:860px;display:flex;flex-direction:column;gap:14px}
-.dshbm_toolbar{display:flex;flex-direction:column;gap:10px}
-.dshbm_toolbarRow{display:flex;gap:10px;align-items:center}
-.dshbm_search{position:relative;display:flex;align-items:center;flex:1}
-.dshbm_searchIcon{position:absolute;left:10px;color:var(--dsw-alias-label-secondary);pointer-events:none}
-.dshbm_searchInput{border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);width:100%;color:var(--dsw-alias-label-primary);font:inherit;border-radius:8px;padding:7px 10px 7px 32px;font-size:13px}
-.dshbm_searchInput:focus{outline:1px solid #4d6bfe}
-.dshbm_tags{display:flex;gap:6px;flex-wrap:wrap}
-.dshbm_tag{cursor:pointer;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);border-radius:12px;font-size:12px;line-height:18px;padding:2px 10px}
-.dshbm_tag:hover{border-color:var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary)}
-.dshbm_tag[data-on]{background:#4d6bfe;color:#fff;border-color:transparent}
-.dshbm_list{display:flex;flex-direction:column;gap:10px}
-.dshbm_empty{padding:64px 12px;text-align:center;color:var(--dsw-alias-label-secondary);font-size:13px;line-height:1.8;display:flex;flex-direction:column;align-items:center;gap:12px}
-.dshbm_emptyIcon{color:var(--dsw-alias-label-secondary);opacity:.7}
-.dshbm_card{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 2px rgba(0,0,0,.06)}
-.dshbm_card:hover{border-color:#4d6bfe}
-.dshbm_snippet{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-primary);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
-.dshbm_note{font-size:12px;line-height:1.6;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-layer-2);border-left:3px solid #4d6bfe;border-radius:0 6px 6px 0;padding:6px 10px;word-break:break-word}
-.dshbm_meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.dshbm_time{font-size:11px;color:var(--dsw-alias-label-secondary)}
-.dshbm_rowTags{display:flex;gap:4px;flex-wrap:wrap}
-.dshbm_rowTag{font-size:11px;color:var(--dsw-alias-label-secondary);border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:0 6px;line-height:16px;background:var(--dsw-alias-bg-layer-2)}
-.dshbm_spacer{flex:1}
-.dshbm_iconBtn{color:var(--dsw-alias-label-secondary);cursor:pointer;background:0 0;border:none;border-radius:6px;padding:4px;display:inline-flex}
-.dshbm_iconBtn:hover{background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary)}
-.dshbm_iconBtn:disabled{cursor:default;opacity:.4}
-.dshbm_export{cursor:pointer;border:none;border-radius:8px;height:32px;padding:0 14px;font-size:13px;font-weight:500;background:#4d6bfe;color:#fff;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.dshbm_export:hover{background:#3a56e4}
-.dshbm_export:disabled{cursor:default;opacity:.5}
+.dshbm_overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  background: var(--dsw-alias-bg-base);
+  pointer-events: auto;
+  color: var(--dsw-alias-label-primary);
+  border-left: 1px solid var(--dsw-alias-border-l1);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dshbm_head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+  padding: 0 24px;
+  background: var(--dsw-alias-bg-layer-1);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+  flex-shrink: 0;
+  gap: 16px;
+}
+
+.dshbm_headLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.dshbm_headRight {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dshbm_headDivider {
+  width: 1px;
+  height: 16px;
+  background: var(--dsw-alias-border-l2);
+  flex-shrink: 0;
+}
+
+.dshbm_headTitleGroup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dshbm_headIcon {
+  color: var(--dsw-alias-brand-primary);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dshbm_title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--dsw-alias-label-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dshbm_countBadge {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary);
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  padding: 1px 8px;
+  flex-shrink: 0;
+}
+
+.dshbm_body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 32px 48px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+
+.dshbm_inner {
+  width: 100%;
+  max-width: 860px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.dshbm_toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dshbm_toolbarRow {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.dshbm_searchWrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  flex: 1;
+  transition: border-color 0.15s;
+}
+
+.dshbm_searchWrap:focus-within {
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.dshbm_searchIcon {
+  color: var(--dsw-alias-label-tertiary);
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.dshbm_searchInput {
+  border: none;
+  background: transparent;
+  outline: none;
+  width: 100%;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.dshbm_searchInput::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.dshbm_searchClear {
+  background: transparent;
+  border: none;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dshbm_searchClear:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dshbm_tags {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.dshbm_list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.dshbm_card {
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-shadow-lv1);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.dshbm_card:hover {
+  border-color: var(--dsw-alias-border-l3);
+  box-shadow: var(--dsw-shadow-lv2);
+}
+
+.dshbm_snippet {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--dsw-alias-label-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+  font-family: inherit;
+}
+
+.dshbm_note {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-2);
+  border-left: 3px solid var(--dsw-alias-brand-primary);
+  border-radius: 0 8px 8px 0;
+  padding: 8px 12px;
+  word-break: break-word;
+}
+
+.dshbm_meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.dshbm_metaLeft {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dshbm_metaRight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dshbm_time {
+  font-size: 12px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshbm_rowTags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.dshbm_rowTag {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 6px;
+  padding: 1px 7px;
+  background: var(--dsw-alias-bg-layer-2);
+}
+
+.dshbm_dangerHover:hover:not(:disabled) {
+  color: var(--dsw-alias-state-error-primary) !important;
+  background: var(--dsw-alias-interactive-bg-hover) !important;
+}
+
+.dshbm_cardEdit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dshbm_editArea {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  border-radius: 8px;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.dshbm_editArea:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.dshbm_editInput {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-2);
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 13px;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.dshbm_editInput:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+}
+
+.dshbm_editActions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.dshbm_empty {
+  padding: 64px 16px;
+  text-align: center;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 14px;
+  line-height: 1.8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.dshbm_emptyIcon {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshbm_footerAction {
+  box-sizing: border-box;
+  cursor: pointer;
+  width: calc(100% + 4px);
+  height: 40px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin: 2px -2px;
+  padding: 0 10px 0 8px;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  display: flex;
+  overflow: hidden;
+  transition: background var(--ds-transition-duration-slow, 0.15s);
+}
+
+.dshbm_footerAction:hover {
+  background: var(--dsw-specific-sidebar-nav-item-hover);
+}
+
+.dshbm_footerActive {
+  background: var(--dsw-specific-sidebar-nav-item-active);
+  font-weight: 500;
+}
+
+.dshbm_footerRail {
+  border-radius: 12px;
+  justify-content: center;
+  gap: 0;
+  width: 36px;
+  height: 36px;
+  margin: 4px auto;
+  padding: 0;
+}
+
+.dshbm_footerLabel {
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dshbm_action {
+  width: 28px;
+  height: 28px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  justify-content: center;
+  align-items: center;
+  padding: 6px;
+  display: inline-flex;
+  transition: background 0.15s, color 0.15s;
+}
+
+.dshbm_action:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshbm_action:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.dshbm_actionActive {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.dshbm_msgEditor {
+  margin-top: 8px;
+  padding: 12px;
+  background: var(--dsw-alias-bg-layer-2);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  box-shadow: var(--dsw-shadow-lv2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 280px;
+}
+
+.dshbm_failure {
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+  margin-top: 4px;
+}
 `;
 
 const css = {
-  action: "dshbm_action",
-  editor: "dshbm_editor",
-  field: "dshbm_field",
-  btn: "dshbm_btn",
-  save: "dshbm_save",
-  cancel: "dshbm_cancel",
-  danger: "dshbm_danger",
-  failure: "dshbm_failure",
-  footerAction: "dshbm_footerAction",
-  badge: "dshbm_badge",
   overlay: "dshbm_overlay",
   head: "dshbm_head",
-  back: "dshbm_back",
+  headLeft: "dshbm_headLeft",
+  headRight: "dshbm_headRight",
+  headDivider: "dshbm_headDivider",
+  headTitleGroup: "dshbm_headTitleGroup",
   headIcon: "dshbm_headIcon",
   title: "dshbm_title",
-  count: "dshbm_count",
-  close: "dshbm_close",
+  countBadge: "dshbm_countBadge",
   body: "dshbm_body",
   inner: "dshbm_inner",
   toolbar: "dshbm_toolbar",
   toolbarRow: "dshbm_toolbarRow",
-  search: "dshbm_search",
+  searchWrap: "dshbm_searchWrap",
   searchIcon: "dshbm_searchIcon",
   searchInput: "dshbm_searchInput",
+  searchClear: "dshbm_searchClear",
   tags: "dshbm_tags",
-  tag: "dshbm_tag",
   list: "dshbm_list",
-  empty: "dshbm_empty",
-  emptyIcon: "dshbm_emptyIcon",
   card: "dshbm_card",
   snippet: "dshbm_snippet",
   note: "dshbm_note",
   meta: "dshbm_meta",
+  metaLeft: "dshbm_metaLeft",
+  metaRight: "dshbm_metaRight",
   time: "dshbm_time",
   rowTags: "dshbm_rowTags",
   rowTag: "dshbm_rowTag",
-  spacer: "dshbm_spacer",
-  iconBtn: "dshbm_iconBtn",
-  export: "dshbm_export",
+  dangerHover: "dshbm_dangerHover",
+  cardEdit: "dshbm_cardEdit",
+  editArea: "dshbm_editArea",
+  editInput: "dshbm_editInput",
+  editActions: "dshbm_editActions",
+  empty: "dshbm_empty",
+  emptyIcon: "dshbm_emptyIcon",
+  footerAction: "dshbm_footerAction",
+  footerActive: "dshbm_footerActive",
+  footerRail: "dshbm_footerRail",
+  footerLabel: "dshbm_footerLabel",
+  action: "dshbm_action",
+  actionActive: "dshbm_actionActive",
+  msgEditor: "dshbm_msgEditor",
+  failure: "dshbm_failure",
 };
 
 const cssTagId = "dsh-bookmarks/client.css";
@@ -144,16 +530,16 @@ const zh = {
   "action.edit": "编辑收藏",
   "action.delete": "删除",
   "action.jump": "跳转到会话",
-  "note.placeholder": "为什么收藏这条回复？（可选）",
+  "note.placeholder": "添加收藏备注（可选）",
   "note.aria": "收藏备注",
   "note.save": "保存",
   "note.cancel": "取消",
-  "tags.placeholder": "标签，用逗号分隔（可选）",
+  "tags.placeholder": "添加标签，用逗号分隔（可选）",
   "tags.aria": "收藏标签",
   "center.title": "收藏中心",
   "center.back": "返回",
-  "center.empty": "还没有收藏。把鼠标移到某条 AI 回复上，点归档图标即可收藏。",
-  "center.search": "搜索收藏…",
+  "center.empty": "还没有收藏。在 AI 回复下方点击归档图标即可收藏。",
+  "center.search": "搜索收藏内容、备注或标签…",
   "center.all": "全部",
   "center.export": "导出 Markdown",
   "center.noResults": "没有匹配的收藏",
@@ -177,7 +563,7 @@ const en = {
   "action.edit": "Edit bookmark",
   "action.delete": "Delete",
   "action.jump": "Open session",
-  "note.placeholder": "Why bookmark this reply? (optional)",
+  "note.placeholder": "Add a note (optional)",
   "note.aria": "Bookmark note",
   "note.save": "Save",
   "note.cancel": "Cancel",
@@ -186,7 +572,7 @@ const en = {
   "center.title": "Bookmarks",
   "center.back": "Back",
   "center.empty": "No bookmarks yet. Hover an assistant reply and click the archive icon to bookmark it.",
-  "center.search": "Search bookmarks…",
+  "center.search": "Search bookmarks, notes or tags…",
   "center.all": "All",
   "center.export": "Export Markdown",
   "center.noResults": "No matching bookmarks",
@@ -297,172 +683,157 @@ class BookmarkStore {
   getSnapshot = () => this.view;
   subscribe = (listener) => {
     this.listeners.add(listener);
-    return () => {
-      this.listeners.delete(listener);
-    };
+    return () => this.listeners.delete(listener);
   };
 
-  ensure() {
-    if (this.view.status === "ready") return Promise.resolve(OK);
-    return this.refresh();
+  emit() {
+    for (const listener of this.listeners)
+      try {
+        listener();
+      } catch {
+        /* isolated */
+      }
   }
 
-  refresh() {
-    if (this.loadPromise !== null) return this.loadPromise;
-    this.publish({ status: "loading", items: this.view.items, error: null });
-    const pending = this.load();
-    this.loadPromise = pending;
-    return pending.finally(() => {
-      this.loadPromise = null;
-    });
+  updateView(recipe) {
+    if (this.disposed) return;
+    const next = recipe(this.view);
+    if (next !== this.view) {
+      this.view = next;
+      this.emit();
+    }
+  }
+
+  ensure() {
+    if (this.view.status !== "cold" || this.loadPromise !== null) return;
+    this.updateView((v) => ({ ...v, status: "loading" }));
+    this.loadPromise = (async () => {
+      try {
+        const result = await this.remote.list();
+        if (result.ok) {
+          const map = new Map();
+          for (const item of result.items) map.set(keyOf(item.sessionId, item.messageId), item);
+          this.updateView(() => ({ status: "ready", items: map, error: null }));
+        } else {
+          this.updateView((v) => ({ ...v, status: "cold", error: result.error.code }));
+        }
+      } catch (error) {
+        this.updateView((v) => ({ ...v, status: "cold", error: error.message }));
+      } finally {
+        this.loadPromise = null;
+      }
+    })();
   }
 
   resync() {
-    return this.mutate(() => this.refresh(), { seed: false });
+    this.updateView((v) => ({ ...v, status: "cold" }));
+    this.ensure();
   }
 
-  /** Create a bookmark when absent; an existing bookmark is left untouched. */
+  enqueue(task) {
+    if (this.disposed) return Promise.resolve(DISPOSED);
+    const run = this.operationTail.then(async () => {
+      if (this.disposed) return DISPOSED;
+      return task();
+    });
+    this.operationTail = run.then(
+      () => {},
+      () => {},
+    );
+    return run;
+  }
+
   bookmark(sessionId, messageId) {
-    return this.mutate(async () => {
-      const observed = this.view.items.get(keyOf(sessionId, messageId));
-      if (observed !== void 0) return OK;
-      return await this.putCommitted(sessionId, messageId, void 0, [], null);
+    return this.enqueue(async () => {
+      const prior = this.view.items.get(keyOf(sessionId, messageId));
+      if (prior !== void 0) return OK;
+      try {
+        const result = await this.remote.bookmark({ sessionId, messageId });
+        if (result.ok) {
+          this.updateView((v) => {
+            const next = new Map(v.items);
+            next.set(keyOf(sessionId, messageId), result.bookmark);
+            return { ...v, status: "ready", items: next };
+          });
+          return OK;
+        }
+        return fail(result.error.code);
+      } catch (error) {
+        return carrierFailure(error);
+      }
     });
   }
 
-  /** Create or replace note/tags for one bookmark. */
   update(sessionId, messageId, note, tags) {
-    return this.mutate(async () => {
-      const observed = this.view.items.get(keyOf(sessionId, messageId));
-      return await this.putCommitted(sessionId, messageId, note, tags, observed?.version ?? null);
+    return this.enqueue(async () => {
+      const key = keyOf(sessionId, messageId);
+      const prior = this.view.items.get(key);
+      const revision = prior?.revision ?? 0;
+      try {
+        const result = await this.remote.update({ sessionId, messageId, revision, note, tags });
+        if (result.ok) {
+          this.updateView((v) => {
+            const next = new Map(v.items);
+            next.set(key, result.bookmark);
+            return { ...v, status: "ready", items: next };
+          });
+          return OK;
+        }
+        if (result.error.code === "version-conflict" && result.bookmark !== void 0) {
+          this.updateView((v) => {
+            const next = new Map(v.items);
+            next.set(key, result.bookmark);
+            return { ...v, items: next };
+          });
+        }
+        return fail(result.error.code);
+      } catch (error) {
+        return carrierFailure(error);
+      }
     });
   }
 
-  /** Remove one bookmark. */
   remove(sessionId, messageId) {
-    return this.mutate(async () => {
-      const observed = this.view.items.get(keyOf(sessionId, messageId));
-      if (observed === void 0) return OK;
-      return await this.deleteCommitted(sessionId, messageId, observed);
+    return this.enqueue(async () => {
+      const key = keyOf(sessionId, messageId);
+      const prior = this.view.items.get(key);
+      const revision = prior?.revision ?? 0;
+      try {
+        const result = await this.remote.remove({ sessionId, messageId, revision });
+        if (result.ok) {
+          this.updateView((v) => {
+            const next = new Map(v.items);
+            next.delete(key);
+            return { ...v, status: "ready", items: next };
+          });
+          return OK;
+        }
+        if (result.error.code === "version-conflict" && result.bookmark !== void 0) {
+          this.updateView((v) => {
+            const next = new Map(v.items);
+            next.set(key, result.bookmark);
+            return { ...v, items: next };
+          });
+        }
+        return fail(result.error.code);
+      } catch (error) {
+        return carrierFailure(error);
+      }
     });
-  }
-
-  async putCommitted(sessionId, messageId, note, tags, ifVersion) {
-    const carried = await this.remote.put({
-      sessionId,
-      messageId,
-      ...(note === void 0 ? {} : { note }),
-      tags,
-      ifVersion,
-    });
-    if (!carried.ok) return carrierFailure(carried.error);
-    const result = carried.value;
-    if (result.ok) {
-      this.commit(keyOf(sessionId, messageId), result.value);
-      return OK;
-    }
-    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
-    return fail(result.error.code);
-  }
-
-  async deleteCommitted(sessionId, messageId, observed) {
-    const carried = await this.remote.delete({
-      sessionId,
-      messageId,
-      ifVersion: observed.version,
-    });
-    if (!carried.ok) return carrierFailure(carried.error);
-    const result = carried.value;
-    if (result.ok) {
-      this.commit(keyOf(sessionId, messageId), null);
-      return OK;
-    }
-    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
-    return fail(result.error.code);
   }
 
   dispose() {
     this.disposed = true;
     this.listeners.clear();
   }
-
-  async load() {
-    try {
-      const carried = await this.remote.list();
-      if (this.disposed) return OK;
-      if (!carried.ok) {
-        this.publish({ status: "error", items: this.view.items, error: carried.error.message });
-        return carrierFailure(carried.error);
-      }
-      const result = carried.value;
-      if (!result.ok) {
-        this.publish({ status: "error", items: this.view.items, error: describe(result.error.code) });
-        return fail(result.error.code);
-      }
-      const items = new Map();
-      for (const item of result.value.items) items.set(keyOf(item.sessionId, item.messageId), item);
-      this.publish({ status: "ready", items, error: null });
-      return OK;
-    } catch (error) {
-      if (this.disposed) return OK;
-      const message = error instanceof Error ? error.message : "bookmark list failed";
-      this.publish({ status: "error", items: this.view.items, error: message });
-      return { ok: false, error: { code: "transport", message } };
-    }
-  }
-
-  mutate(operation, options = {}) {
-    const guarded = async () => {
-      if (this.disposed) return DISPOSED;
-      if (options.seed !== false) {
-        const loaded = await this.ensure();
-        if (!loaded.ok) return loaded;
-        if (this.disposed) return DISPOSED;
-      }
-      try {
-        return await operation();
-      } catch (error) {
-        return {
-          ok: false,
-          error: {
-            code: "transport",
-            message: error instanceof Error ? error.message : "bookmark mutation failed",
-          },
-        };
-      }
-    };
-    const result = this.operationTail.then(guarded, guarded);
-    this.operationTail = result.then(
-      () => void 0,
-      () => void 0,
-    );
-    return result;
-  }
-
-  commit(key, item) {
-    const items = new Map(this.view.items);
-    if (item === null) items.delete(key);
-    else items.set(key, item);
-    this.publish({ status: "ready", items, error: null });
-  }
-
-  publish(view) {
-    this.view = Object.freeze(view);
-    for (const listener of this.listeners)
-      try {
-        listener();
-      } catch (error) {
-        console.error("[dsh-bookmarks] subscriber threw:", error);
-      }
-  }
 }
 
-// ── components ───────────────────────────────────────────────────────────────
+// ── UI components ────────────────────────────────────────────────────────────
 
-/** Per-message bookmark action with an inline note/tags editor. */
-function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, useBookmarks, t }) {
-  const item = useBookmarks((view) => view.items.get(keyOf(sessionId, messageId)));
-  const loadFailed = useBookmarks((view) => view.status === "error");
+/** Per-message action button + note popover editor in the assistant action strip. */
+function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, hooks, t }) {
+  const store = hooks.bookmarks;
+  const view = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
@@ -470,14 +841,23 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
   const [failure, setFailure] = useState(null);
   const seeded = useRef(false);
   const alive = useRef(true);
-  useEffect(() => () => {
-    alive.current = false;
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
   }, []);
+
   const seed = useCallback(() => {
     if (seeded.current) return;
     seeded.current = true;
     ensure();
   }, [ensure]);
+
+  const item = view.items.get(keyOf(sessionId, messageId));
+  const loadFailed = view.status === "cold" && view.error !== null;
+
   const settle = useCallback(
     (result) => {
       if (!alive.current) return;
@@ -493,7 +873,6 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
 
   const onToggle = useCallback(() => {
     if (item !== void 0) {
-      setFailure(null);
       if (!editorOpen) {
         setDraftNote(item.note ?? "");
         setDraftTags((item.tags ?? []).join(", "));
@@ -542,10 +921,9 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
       <Tooltip label={label} side="bottom">
         <button
           type="button"
-          className={css.action}
+          className={clsx(css.action, item !== void 0 && css.actionActive)}
           aria-label={label}
           aria-pressed={item !== void 0}
-          data-active={item !== void 0 || undefined}
           disabled={pending}
           onFocus={seed}
           onPointerEnter={seed}
@@ -555,9 +933,9 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
         </button>
       </Tooltip>
       {item !== void 0 && editorOpen && (
-        <span className={css.editor}>
+        <div className={css.msgEditor}>
           <textarea
-            className={css.field}
+            className={css.editArea}
             aria-label={t("note.aria")}
             placeholder={t("note.placeholder")}
             value={draftNote}
@@ -565,22 +943,40 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
             onChange={(event) => setDraftNote(event.target.value)}
           />
           <input
-            className={css.field}
+            className={css.editInput}
             aria-label={t("tags.aria")}
             placeholder={t("tags.placeholder")}
             value={draftTags}
             onChange={(event) => setDraftTags(event.target.value)}
           />
-          <button type="button" className={`${css.btn} ${css.save}`} disabled={pending} onClick={onSave}>
-            {t("note.save")}
-          </button>
-          <button type="button" className={`${css.btn} ${css.danger}`} disabled={pending} onClick={onDelete}>
-            {t("action.delete")}
-          </button>
-          <button type="button" className={`${css.btn} ${css.cancel}`} onClick={() => setEditorOpen(false)}>
-            {t("note.cancel")}
-          </button>
-        </span>
+          <div className={css.editActions}>
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<IconCheckOutline16 />}
+              disabled={pending}
+              onClick={onSave}
+            >
+              {t("note.save")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className={css.dangerHover}
+              disabled={pending}
+              onClick={onDelete}
+            >
+              {t("action.delete")}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setEditorOpen(false)}
+            >
+              {t("note.cancel")}
+            </Button>
+          </div>
+        </div>
       )}
       {failure === null && loadFailed && (
         <span className={css.failure} role="status">
@@ -597,7 +993,8 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
 }
 
 /** Sidebar footer toggle for the bookmark center. */
-function BookmarkCenterToggle({ ensure, useBookmarks, t }) {
+function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
+  const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const view = useBookmarks((value) => value);
   const seeded = useRef(false);
   const seed = useCallback(() => {
@@ -605,21 +1002,25 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t }) {
     seeded.current = true;
     ensure();
   }, [ensure]);
-  const count = view.items.size;
+
+  const title = t("center.title");
+
   return (
-    <button
-      type="button"
-      className={css.footerAction}
-      aria-label={t("center.title")}
-      title={t("center.title")}
-      onClick={() => {
-        seed();
-        centerOpen.toggle();
-      }}
-    >
-      <IconArchiveOutline20 size={16} />
-      <span className={css.footerLabel}>{t("center.title")}</span>
-    </button>
+    <Tooltip label={title} disabled={wide} delayMs={500}>
+      <button
+        type="button"
+        className={clsx(css.footerAction, !wide && css.footerRail, open && css.footerActive)}
+        aria-label={title}
+        aria-pressed={open}
+        onClick={() => {
+          seed();
+          centerOpen.toggle();
+        }}
+      >
+        <IconArchiveOutline20 size={wide ? 16 : 18} />
+        {wide && <span className={css.footerLabel}>{title}</span>}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -647,8 +1048,9 @@ function BookmarkCenterEntry({ ensure, remove, update, jumpTo, useBookmarks, t }
   );
 }
 
-/** The standalone, opaque bookmark center. */
+/** The standalone bookmark center, positioned to the right of the sidebar. */
 function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
+  const [sidebarWidth, setSidebarWidth] = useState(280);
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState(null);
   const [editingKey, setEditingKey] = useState(null);
@@ -656,6 +1058,37 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
   const [draftTags, setDraftTags] = useState("");
   const [pendingKey, setPendingKey] = useState(null);
   const [failure, setFailure] = useState(null);
+
+  useLayoutEffect(() => {
+    const findSidebar = () => {
+      return (
+        document.querySelector('div[class*="sidebarCol"]') ||
+        document.querySelector('[data-sidebar-collapsed]')?.firstElementChild ||
+        document.querySelector('aside')
+      );
+    };
+
+    const el = findSidebar();
+    if (!el) return;
+
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      setSidebarWidth(rect.width);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   const items = useMemo(() => [...view.items.values()], [view]);
   const allTags = useMemo(() => {
@@ -671,14 +1104,6 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
       return `${item.snippet} ${item.note ?? ""} ${item.tags.join(" ")} ${item.sessionId}`.toLowerCase().includes(q);
     });
   }, [items, query, tagFilter]);
-
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const settle = (key, result) => {
     setPendingKey(null);
@@ -734,26 +1159,57 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
   };
 
   return (
-    <div className={css.overlay} role="dialog" aria-label={t("center.title")}>
+    <div
+      className={css.overlay}
+      style={{ left: `${sidebarWidth}px` }}
+      role="dialog"
+      aria-label={t("center.title")}
+    >
       <div className={css.head}>
-        <button type="button" className={css.back} onClick={onClose}>
-          <IconChevronLeftOutline14 />
-          <span>{t("center.back")}</span>
-        </button>
-        <span className={css.headIcon}>
-          <IconArchiveOutline20 size={18} />
-        </span>
-        <span className={css.title}>{t("center.title")}</span>
-        <span className={css.count}>{String(items.length)}</span>
-        <button type="button" className={css.close} aria-label={t("note.cancel")} onClick={onClose}>
-          <IconCloseOutline16 />
-        </button>
+        <div className={css.headLeft}>
+          <Button
+            variant="ghost"
+            size="sm"
+            icon={<IconChevronLeftOutline14 />}
+            onClick={onClose}
+          >
+            {t("center.back")}
+          </Button>
+          <span className={css.headDivider} />
+          <div className={css.headTitleGroup}>
+            <span className={css.headIcon}>
+              <IconArchiveOutline20 size={18} />
+            </span>
+            <span className={css.title}>{t("center.title")}</span>
+            <span className={css.countBadge}>{items.length}</span>
+          </div>
+        </div>
+        <div className={css.headRight}>
+          <Button
+            variant="primary"
+            size="sm"
+            icon={<IconDownloadOutline16 />}
+            disabled={items.length === 0}
+            onClick={exportMarkdown}
+          >
+            {t("center.export")}
+          </Button>
+          <Tooltip label={t("note.cancel")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<IconCloseOutline16 />}
+              onClick={onClose}
+            />
+          </Tooltip>
+        </div>
       </div>
+
       <div className={css.body}>
         <div className={css.inner}>
           <div className={css.toolbar}>
             <div className={css.toolbarRow}>
-              <label className={css.search}>
+              <div className={css.searchWrap}>
                 <span className={css.searchIcon}>
                   <IconSearchOutline16 />
                 </span>
@@ -764,42 +1220,55 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
                   placeholder={t("center.search")}
                   onChange={(event) => setQuery(event.target.value)}
                 />
-              </label>
-              <button type="button" className={css.export} disabled={items.length === 0} onClick={exportMarkdown}>
-                <IconDownloadOutline16 />
-                {t("center.export")}
-              </button>
+                {query.length > 0 && (
+                  <button
+                    type="button"
+                    className={css.searchClear}
+                    onClick={() => setQuery("")}
+                    aria-label="Clear search"
+                  >
+                    <IconCloseOutline16 size={14} />
+                  </button>
+                )}
+              </div>
             </div>
+
             {allTags.length > 0 && (
               <div className={css.tags}>
-                <button type="button" className={css.tag} data-on={tagFilter === null || undefined} onClick={() => setTagFilter(null)}>
+                <Pill
+                  active={tagFilter === null}
+                  onClick={() => setTagFilter(null)}
+                >
                   {t("center.all")}
-                </button>
+                </Pill>
                 {allTags.map((tag) => (
-                  <button
+                  <Pill
                     key={tag}
-                    type="button"
-                    className={css.tag}
-                    data-on={tagFilter === tag || undefined}
+                    active={tagFilter === tag}
                     onClick={() => setTagFilter(tagFilter === tag ? null : tag)}
                   >
                     {tag}
-                  </button>
+                  </Pill>
                 ))}
               </div>
             )}
           </div>
+
           <div className={css.list}>
-            {view.status === "loading" && items.length === 0 && <div className={css.empty}>…</div>}
+            {view.status === "loading" && items.length === 0 && (
+              <div className={css.empty}>…</div>
+            )}
             {view.status !== "loading" && items.length === 0 && (
               <div className={css.empty}>
                 <span className={css.emptyIcon}>
-                  <IconArchiveOutline20 size={32} />
+                  <IconArchiveOutline20 size={40} />
                 </span>
                 <span>{t("center.empty")}</span>
               </div>
             )}
-            {items.length > 0 && filtered.length === 0 && <div className={css.empty}>{t("center.noResults")}</div>}
+            {items.length > 0 && filtered.length === 0 && (
+              <div className={css.empty}>{t("center.noResults")}</div>
+            )}
             {filtered.map((item) => {
               const key = keyOf(item.sessionId, item.messageId);
               const isEditing = editingKey === key;
@@ -807,67 +1276,107 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, onClose }) {
               return (
                 <div className={css.card} key={key}>
                   {isEditing ? (
-                    <>
+                    <div className={css.cardEdit}>
                       <textarea
-                        className={css.field}
+                        className={css.editArea}
                         aria-label={t("note.aria")}
+                        placeholder={t("note.placeholder")}
                         value={draftNote}
                         rows={2}
                         onChange={(event) => setDraftNote(event.target.value)}
                       />
                       <input
-                        className={css.field}
+                        className={css.editInput}
                         aria-label={t("tags.aria")}
-                        value={draftTags}
                         placeholder={t("tags.placeholder")}
+                        value={draftTags}
                         onChange={(event) => setDraftTags(event.target.value)}
                       />
-                    </>
+                      <div className={css.editActions}>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          icon={<IconCheckOutline16 />}
+                          disabled={isPending}
+                          onClick={() => saveEdit(item)}
+                        >
+                          {t("note.save")}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          icon={<IconCloseOutline16 />}
+                          onClick={() => setEditingKey(null)}
+                        >
+                          {t("note.cancel")}
+                        </Button>
+                      </div>
+                    </div>
                   ) : (
                     <>
                       {item.snippet && <div className={css.snippet}>{item.snippet}</div>}
                       {item.note && <div className={css.note}>{item.note}</div>}
                     </>
                   )}
+
                   <div className={css.meta}>
-                    {item.tags.length > 0 && (
-                      <span className={css.rowTags}>
-                        {item.tags.map((tag) => (
-                          <span className={css.rowTag} key={tag}>
-                            {tag}
-                          </span>
-                        ))}
+                    <div className={css.metaLeft}>
+                      {item.tags.length > 0 && (
+                        <div className={css.rowTags}>
+                          {item.tags.map((tag) => (
+                            <span className={css.rowTag} key={tag}>
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                      <span className={css.time}>
+                        {new Date(item.createdAt).toLocaleString()}
                       </span>
-                    )}
-                    <span className={css.time}>{new Date(item.createdAt).toLocaleString()}</span>
-                    <span className={css.spacer} />
-                    {isEditing ? (
-                      <>
-                        <button type="button" className={css.iconBtn} disabled={isPending} onClick={() => saveEdit(item)} aria-label={t("note.save")}>
-                          <IconCheckOutline16 />
-                        </button>
-                        <button type="button" className={css.iconBtn} onClick={() => setEditingKey(null)} aria-label={t("note.cancel")}>
-                          <IconCloseOutline16 />
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" className={css.iconBtn} onClick={() => jumpTo(item.sessionId)} aria-label={t("action.jump")} title={t("action.jump")}>
-                          <IconRightUpOutline16 />
-                        </button>
-                        <button type="button" className={css.iconBtn} onClick={() => startEdit(item)} aria-label={t("center.editNote")} title={t("center.editNote")}>
-                          <IconEditOutline16 />
-                        </button>
-                        <button type="button" className={css.iconBtn} disabled={isPending} onClick={() => deleteItem(item)} aria-label={t("action.delete")} title={t("action.delete")}>
-                          <IconTrashOutline16 />
-                        </button>
-                      </>
+                    </div>
+
+                    {!isEditing && (
+                      <div className={css.metaRight}>
+                        <Tooltip label={t("action.jump")}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<IconRightUpOutline16 />}
+                            onClick={() => jumpTo(item.sessionId)}
+                          >
+                            {t("action.jump")}
+                          </Button>
+                        </Tooltip>
+                        <Tooltip label={t("center.editNote")}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<IconEditOutline16 />}
+                            onClick={() => startEdit(item)}
+                          >
+                            {t("center.editNote")}
+                          </Button>
+                        </Tooltip>
+                        <Tooltip label={t("action.delete")}>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            icon={<IconTrashOutline16 />}
+                            className={css.dangerHover}
+                            disabled={isPending}
+                            onClick={() => deleteItem(item)}
+                          >
+                            {t("action.delete")}
+                          </Button>
+                        </Tooltip>
+                      </div>
                     )}
                   </div>
                 </div>
               );
             })}
           </div>
+
           {failure !== null && (
             <div className={css.failure} role="status">
               {failure}
