@@ -678,6 +678,27 @@ const cssText = `
   color: var(--dsw-alias-label-primary);
 }
 
+.dshbm_detailSnippetTextarea {
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 13px;
+  line-height: 1.6;
+  border-radius: 8px;
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 160px;
+  max-height: 380px;
+}
+
+.dshbm_detailSnippetTextarea:focus {
+  outline: none;
+  border-color: var(--dsw-alias-brand-primary);
+}
+
 .dshbm_detailFullMarkdown {
   font-size: 14px;
   line-height: 1.65;
@@ -984,6 +1005,7 @@ const css = {
   detailModalBody: "dshbm_detailModalBody",
   detailMetaRow: "dshbm_detailMetaRow",
   detailSessionInfo: "dshbm_detailSessionInfo",
+  detailSnippetTextarea: "dshbm_detailSnippetTextarea",
   detailFullMarkdown: "dshbm_detailFullMarkdown",
   detailSection: "dshbm_detailSection",
   detailModalFooter: "dshbm_detailModalFooter",
@@ -1273,11 +1295,11 @@ class BookmarkStore {
     });
   }
 
-  /** Create or replace note/tags for one bookmark. */
-  update(sessionId, messageId, note, tags) {
+  /** Create or replace note/tags/snippet for one bookmark. */
+  update(sessionId, messageId, note, tags, snippet) {
     return this.mutate(async () => {
       const observed = this.view.items.get(keyOf(sessionId, messageId));
-      return await this.putCommitted(sessionId, messageId, note, tags, observed?.version ?? null);
+      return await this.putCommitted(sessionId, messageId, note, tags, observed?.version ?? null, snippet);
     });
   }
 
@@ -1291,19 +1313,26 @@ class BookmarkStore {
   }
 
   async putCommitted(sessionId, messageId, note, tags, ifVersion, clientSnippet) {
+    const key = keyOf(sessionId, messageId);
+    if (clientSnippet) {
+      snippetCache.set(key, clientSnippet);
+    }
     const carried = await this.remote.put({
       sessionId,
       messageId,
       ...(note === void 0 ? {} : { note }),
       tags,
+      ...(clientSnippet ? { snippet: clientSnippet } : {}),
       ifVersion,
     });
     if (!carried.ok) return carrierFailure(carried.error);
     const result = carried.value;
     if (result.ok) {
       const saved = result.value;
-      const key = keyOf(sessionId, messageId);
-      const effectiveSnippet = (clientSnippet && clientSnippet.length > (saved.snippet?.length || 0)) ? clientSnippet : saved.snippet;
+      const cached = snippetCache.get(key);
+      const effectiveSnippet = (clientSnippet && clientSnippet.length > 0)
+        ? clientSnippet
+        : ((cached && cached.length > (saved.snippet?.length || 0)) ? cached : saved.snippet);
       if (effectiveSnippet) snippetCache.set(key, effectiveSnippet);
       const effectiveItem = {
         ...saved,
@@ -1312,7 +1341,7 @@ class BookmarkStore {
       this.commit(key, effectiveItem);
       return OK;
     }
-    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
+    if (result.error.code === "version-conflict") this.commit(key, result.error.current);
     return fail(result.error.code);
   }
 
@@ -1976,22 +2005,43 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     if (editingKey !== key) setEditingKey(null);
   };
 
-  const startEdit = (item) => {
+  const openDetail = (item, startInEdit = false) => {
     setFailure(null);
-    setDeleteConfirmKey(null);
-    setEditingKey(keyOf(item.sessionId, item.messageId));
+    setDetailItem(item);
+    setDraftSnippet(prepareMarkdownText(item.snippet || ""));
     setDraftNote(item.note ?? "");
     setDraftTags((item.tags ?? []).join(", "));
+    setIsDetailEditing(startInEdit);
   };
 
-  const saveEdit = (item) => {
-    setPendingKey(keyOf(item.sessionId, item.messageId));
+  const saveDetailEdit = async (item) => {
+    const target = item || detailItem;
+    if (!target) return;
+    const key = keyOf(target.sessionId, target.messageId);
+    setPendingKey(key);
     const note = draftNote.trim();
     const tags = draftTags
       .split(/[,，]/)
       .map((tag) => tag.trim())
       .filter(Boolean);
-    update(item.sessionId, item.messageId, note, tags).then((result) => settle(keyOf(item.sessionId, item.messageId), result));
+    const snippet = draftSnippet.trim() || target.snippet;
+
+    snippetCache.set(key, snippet);
+
+    const result = await update(target.sessionId, target.messageId, note, tags, snippet);
+    settle(key, result);
+    if (result.ok) {
+      setDetailItem((prev) => (prev ? { ...prev, note, tags, snippet } : null));
+      setIsDetailEditing(false);
+    }
+  };
+
+  const startEdit = (item) => {
+    openDetail(item, true);
+  };
+
+  const saveEdit = (item) => {
+    saveDetailEdit(item);
   };
 
   const deleteItem = (item) => {
@@ -2369,24 +2419,10 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                           <Button
                             variant="outline"
                             size="sm"
-                            icon={<IconInspectOutline12 size={13} />}
-                            onClick={() => {
-                              setDetailItem(item);
-                              setIsDetailEditing(false);
-                            }}
+                            icon={<IconEditOutline16 size={13} />}
+                            onClick={() => openDetail(item, false)}
                           >
                             {t("action.viewDetail")}
-                          </Button>
-                        </Tooltip>
-
-                        <Tooltip label={t("center.editNote")}>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            icon={<IconEditOutline16 size={13} />}
-                            onClick={() => startEdit(item)}
-                          >
-                            {t("action.edit")}
                           </Button>
                         </Tooltip>
 
@@ -2448,7 +2484,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
             setDetailItem(null);
             setIsDetailEditing(false);
           }}
-          title={t("detail.title")}
+          title={isDetailEditing ? "编辑收藏" : t("detail.title")}
           closeLabel={t("note.cancel")}
           className={css.detailModal}
           footer={
@@ -2468,7 +2504,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   variant="ghost"
                   size="sm"
                   icon={isDetailCopied ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
-                  onClick={() => copyContent(detailKey, detailItem.snippet)}
+                  onClick={() => copyContent(detailKey, isDetailEditing ? draftSnippet : detailItem.snippet)}
                 >
                   {isDetailCopied ? t("center.copied") : t("center.copy")}
                 </Button>
@@ -2481,10 +2517,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                       size="sm"
                       icon={<IconCheckOutline16 />}
                       disabled={pendingKey === detailKey}
-                      onClick={() => {
-                        saveEdit(detailItem);
-                        setIsDetailEditing(false);
-                      }}
+                      onClick={() => saveDetailEdit(detailItem)}
                     >
                       {t("note.save")}
                     </Button>
@@ -2502,12 +2535,13 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                     size="sm"
                     icon={<IconEditOutline16 size={13} />}
                     onClick={() => {
-                      setIsDetailEditing(true);
+                      setDraftSnippet(prepareMarkdownText(detailItem.snippet || ""));
                       setDraftNote(detailItem.note ?? "");
                       setDraftTags((detailItem.tags ?? []).join(", "));
+                      setIsDetailEditing(true);
                     }}
                   >
-                    {t("center.editNote")}
+                    编辑收藏
                   </Button>
                 )}
               </div>
@@ -2530,17 +2564,21 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
               </span>
             </div>
 
-            <div className={css.detailFullMarkdown}>
-              <MarkdownText text={prepareMarkdownText(detailItem.snippet)} />
-            </div>
-
-            <div className={css.detailSection}>
-              {isDetailEditing ? (
+            {isDetailEditing ? (
+              <div className={css.detailSection}>
                 <div className={css.cardEdit}>
+                  <div className={css.editLabel}>编辑内容（Markdown）：</div>
+                  <textarea
+                    className={css.detailSnippetTextarea}
+                    rows={10}
+                    placeholder="输入或修改收藏正文..."
+                    value={draftSnippet}
+                    onChange={(e) => setDraftSnippet(e.target.value)}
+                  />
                   <div className={css.editLabel}>编辑备注：</div>
                   <textarea
                     className={css.editArea}
-                    rows={3}
+                    rows={2}
                     placeholder={t("note.placeholder")}
                     value={draftNote}
                     onChange={(e) => setDraftNote(e.target.value)}
@@ -2568,26 +2606,34 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                     </div>
                   )}
                 </div>
-              ) : (
-                <>
-                  {detailItem.note && (
-                    <div className={css.note}>
-                      <div className={css.noteTitle}>备注</div>
-                      <div>{detailItem.note}</div>
-                    </div>
-                  )}
-                  {detailItem.tags?.length > 0 && (
-                    <div className={css.rowTags}>
-                      {detailItem.tags.map((tag) => (
-                        <span className={css.rowTag} key={tag}>
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+              </div>
+            ) : (
+              <>
+                <div className={css.detailFullMarkdown}>
+                  <MarkdownText text={prepareMarkdownText(detailItem.snippet)} />
+                </div>
+
+                {(detailItem.note || (detailItem.tags && detailItem.tags.length > 0)) && (
+                  <div className={css.detailSection}>
+                    {detailItem.note && (
+                      <div className={css.note}>
+                        <div className={css.noteTitle}>备注</div>
+                        <div>{detailItem.note}</div>
+                      </div>
+                    )}
+                    {detailItem.tags?.length > 0 && (
+                      <div className={css.rowTags}>
+                        {detailItem.tags.map((tag) => (
+                          <span className={css.rowTag} key={tag}>
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
           </div>
         </Modal>
       )}
