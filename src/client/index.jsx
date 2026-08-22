@@ -736,6 +736,84 @@ const cssText = `
   box-sizing: border-box;
 }
 
+/* Real-time Syntax Highlighted Editor */
+.dshbm_highlightEditorContainer {
+  position: relative;
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-brand-primary);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: var(--dsw-shadow-lv2);
+  min-height: 60px;
+}
+
+.dshbm_highlightBackdrop,
+.dshbm_highlightTextarea {
+  margin: 0;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-family: var(--ds-font-family-code, monospace);
+  font-size: 13.5px;
+  line-height: 1.6;
+  letter-spacing: normal;
+  tab-size: 2;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}
+
+.dshbm_highlightBackdrop {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+  overflow-y: auto;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  user-select: none;
+}
+
+.dshbm_highlightTextarea {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: transparent;
+  caret-color: var(--dsw-alias-label-primary);
+  resize: vertical;
+  z-index: 1;
+}
+
+.dshbm_highlightTextarea::selection {
+  background: rgba(99, 102, 241, 0.3);
+  color: transparent;
+}
+
+/* Syntax Token Colors (Native DSH palette) */
+.dshbm_hlFence { color: #f59e0b; font-weight: 700; }
+.dshbm_hlHHash { color: #6366f1; font-weight: 800; }
+.dshbm_hlHText { color: var(--dsw-alias-label-primary); font-weight: 700; }
+.dshbm_hlQuoteMark { color: #10b981; font-weight: 700; }
+.dshbm_hlQuoteText { color: var(--dsw-alias-label-secondary); }
+.dshbm_hlListBullet { color: #06b6d4; font-weight: 700; }
+.dshbm_hlHr { color: var(--dsw-alias-label-tertiary); font-weight: 700; }
+.dshbm_hlBold { color: #f43f5e; font-weight: 700; }
+.dshbm_hlItalic { color: #ec4899; font-style: italic; }
+.dshbm_hlInlineCode { color: #f59e0b; background: rgba(245, 158, 11, 0.15); padding: 1px 4px; border-radius: 4px; }
+.dshbm_hlMath { color: #c084fc; font-weight: 600; }
+.dshbm_hlKeyword { color: #f43f5e; font-weight: 600; }
+.dshbm_hlLiteral { color: #a855f7; font-weight: 600; }
+.dshbm_hlString { color: #10b981; }
+.dshbm_hlNumber { color: #38bdf8; }
+.dshbm_hlComment { color: #64748b; font-style: italic; }
+
 .dshbm_blockHint {
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
@@ -1155,6 +1233,9 @@ const css = {
   blockTextarea: "dshbm_blockTextarea",
   blockHint: "dshbm_blockHint",
   addBlockBtn: "dshbm_addBlockBtn",
+  highlightEditorContainer: "dshbm_highlightEditorContainer",
+  highlightBackdrop: "dshbm_highlightBackdrop",
+  highlightTextarea: "dshbm_highlightTextarea",
   detailModalFooter: "dshbm_detailModalFooter",
   detailModalFooterLeft: "dshbm_detailModalFooterLeft",
   detailModalFooterRight: "dshbm_detailModalFooterRight",
@@ -1962,7 +2043,127 @@ function joinMarkdownBlocks(blocks) {
   return blocks.map((b) => b.text.trim()).filter(Boolean).join("\n\n");
 }
 
-/** In-place Typora WYSIWYG block editor */
+function tokenizeMarkdownToHtml(text) {
+  if (!text) return "";
+
+  function esc(s) {
+    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  }
+
+  const lines = text.split("\n");
+  let inCodeFence = false;
+
+  const htmlLines = lines.map((line) => {
+    const trimmed = line.trim();
+
+    if (trimmed.startsWith("```")) {
+      inCodeFence = !inCodeFence;
+      return `<span class="dshbm_hlFence">${esc(line)}</span>`;
+    }
+
+    if (inCodeFence) {
+      return highlightCodeLine(line);
+    }
+
+    if (trimmed.startsWith("#")) {
+      const m = line.match(/^(\s*)(#{1,6})(\s+)(.*)$/);
+      if (m) {
+        return `${esc(m[1])}<span class="dshbm_hlHHash">${esc(m[2])}</span>${esc(m[3])}<span class="dshbm_hlHText">${formatInline(m[4])}</span>`;
+      }
+    }
+
+    if (trimmed.startsWith(">")) {
+      const m = line.match(/^(\s*>+)(\s*)(.*)$/);
+      if (m) {
+        return `<span class="dshbm_hlQuoteMark">${esc(m[1])}</span>${esc(m[2])}<span class="dshbm_hlQuoteText">${formatInline(m[3])}</span>`;
+      }
+    }
+
+    if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || /^\d+\.\s/.test(trimmed)) {
+      const m = line.match(/^(\s*)([-*]|\d+\.)(\s+)(.*)$/);
+      if (m) {
+        return `${esc(m[1])}<span class="dshbm_hlListBullet">${esc(m[2])}</span>${esc(m[3])}${formatInline(m[4])}`;
+      }
+    }
+
+    if (trimmed === "---" || trimmed === "***") {
+      return `<span class="dshbm_hlHr">${esc(line)}</span>`;
+    }
+
+    return formatInline(line);
+  });
+
+  function highlightCodeLine(line) {
+    let s = esc(line);
+    if (s.includes("//")) {
+      const idx = s.indexOf("//");
+      const codePart = highlightCodeTokens(s.slice(0, idx));
+      const commentPart = `<span class="dshbm_hlComment">${s.slice(idx)}</span>`;
+      return codePart + commentPart;
+    }
+    return highlightCodeTokens(s);
+  }
+
+  function highlightCodeTokens(s) {
+    let res = s.replace(/(["\x27`])(.*?)\1/g, `<span class="dshbm_hlString">$1$2$1</span>`);
+    res = res.replace(/\b(const|let|var|function|return|import|export|from|class|if|else|for|while|await|async|def|type|interface|public|private|new|try|catch|throw)\b/g, `<span class="dshbm_hlKeyword">$1</span>`);
+    res = res.replace(/\b(true|false|null|undefined|None|True|False)\b/g, `<span class="dshbm_hlLiteral">$1</span>`);
+    res = res.replace(/\b(\d+)\b/g, `<span class="dshbm_hlNumber">$1</span>`);
+    return res;
+  }
+
+  function formatInline(str) {
+    let s = esc(str);
+    s = s.replace(/(`)(.*?)\1/g, `<span class="dshbm_hlInlineCode">$1$2$1</span>`);
+    s = s.replace(/(\*\*|__)(.*?)\1/g, `<span class="dshbm_hlBold">$1$2$1</span>`);
+    s = s.replace(/(\*|_)(.*?)\1/g, `<span class="dshbm_hlItalic">$1$2$1</span>`);
+    s = s.replace(/(\$\$?)(.*?)\1/g, `<span class="dshbm_hlMath">$1$2$1</span>`);
+    return s;
+  }
+
+  return htmlLines.join("\n") + (text.endsWith("\n") ? "\n " : "");
+}
+
+/** Real-time Syntax Highlighted Editor */
+function HighlightEditor({ value, onChange, placeholder, autoFocus, onKeyDown }) {
+  const textareaRef = useRef(null);
+  const backdropRef = useRef(null);
+
+  const syncScroll = () => {
+    if (textareaRef.current && backdropRef.current) {
+      backdropRef.current.scrollTop = textareaRef.current.scrollTop;
+      backdropRef.current.scrollLeft = textareaRef.current.scrollLeft;
+    }
+  };
+
+  const highlightedHtml = useMemo(() => tokenizeMarkdownToHtml(value || ""), [value]);
+
+  return (
+    <div className={css.highlightEditorContainer}>
+      <div
+        ref={backdropRef}
+        className={css.highlightBackdrop}
+        dangerouslySetInnerHTML={{ __html: highlightedHtml || `<span style="color:var(--dsw-alias-label-quaternary)">${placeholder || ""}</span>` }}
+      />
+      <textarea
+        ref={textareaRef}
+        autoFocus={autoFocus}
+        className={css.highlightTextarea}
+        value={value}
+        placeholder={placeholder}
+        rows={Math.max(2, (value || "").split("\n").length + 1)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          syncScroll();
+        }}
+        onScroll={syncScroll}
+        onKeyDown={onKeyDown}
+      />
+    </div>
+  );
+}
+
+/** In-place Typora WYSIWYG block editor with real-time syntax highlighting */
 function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBlockId }) {
   const handleBlockChange = (id, newText) => {
     onBlocksChange(blocks.map((b) => (b.id === id ? { ...b, text: newText } : b)));
@@ -1996,13 +2197,11 @@ function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBloc
           >
             {isActive ? (
               <div onClick={(e) => e.stopPropagation()}>
-                <textarea
+                <HighlightEditor
                   autoFocus
-                  className={css.blockTextarea}
                   value={block.text}
-                  rows={Math.max(2, block.text.split("\n").length + 1)}
                   placeholder="输入 Markdown 内容..."
-                  onChange={(e) => handleBlockChange(block.id, e.target.value)}
+                  onChange={(newText) => handleBlockChange(block.id, newText)}
                   onKeyDown={(e) => {
                     if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
                       e.preventDefault();
@@ -2011,20 +2210,20 @@ function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBloc
                   }}
                 />
                 <div className={css.blockHint}>
-                  <span>按 Cmd/Ctrl+Enter 或点击空白处完成排版</span>
-                  <div className={css.toolbarGroup}>
+                  <span>💡 源码语法实时高亮中 · 按 Cmd/Ctrl+Enter 或点击空白处完成</span>
+                  <div style={{ display: "inline-flex", gap: "6px" }}>
                     <button
                       type="button"
-                      className={css.toolBtn}
-                      style={{ color: "var(--dsw-alias-state-error-primary)" }}
+                      className={css.addBlockBtn}
+                      style={{ color: "var(--dsw-alias-state-error-primary)", borderColor: "var(--dsw-alias-state-error-primary)" }}
                       onClick={(e) => handleDeleteBlock(block.id, e)}
                     >
                       删除该段
                     </button>
                     <button
                       type="button"
-                      className={css.toolBtn}
-                      style={{ color: "var(--dsw-alias-brand-primary)", fontWeight: 600 }}
+                      className={css.addBlockBtn}
+                      style={{ color: "var(--dsw-alias-brand-primary)", borderColor: "var(--dsw-alias-brand-primary)", fontWeight: 600 }}
                       onClick={() => setActiveBlockId(null)}
                     >
                       完成
@@ -2041,7 +2240,7 @@ function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBloc
 
       <button
         type="button"
-        className={clsx(css.addBlockBtn, css.toolBtn)}
+        className={css.addBlockBtn}
         onClick={handleAddBlock}
       >
         + 添加新段落
