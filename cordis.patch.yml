@@ -12,5 +12,5 @@
       name: 'dsh-bookmarks'
       config:
         maxNoteBytes: 4096
-        maxSnippetChars: 300
+        maxSnippetChars: 65536
         maxTags: 8

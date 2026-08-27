@@ -66,7 +66,12 @@ function IconArchiveFill20({ size = 20, className }) {
 /** Prepares markdown text by recovering line breaks for flattened tokens. */
 function prepareMarkdownText(text) {
   if (!text) return "";
-  let res = text;
+  let res = text.replace(/\r\n/g, "\n");
+  // Ensure headers, hr, and code fences start on a clean line with preceding double newline
+  res = res
+    .replace(/([^\n])\n(#{1,6}\s+)/g, "$1\n\n$2")
+    .replace(/([^\n])\n(---|\*{3}|_{3})\n/g, "$1\n\n$2\n\n")
+    .replace(/([^\n])\n(```)/g, "$1\n\n$2");
   if (!res.includes("\n")) {
     res = res
       .replace(/ (---|\*{3}|_{3}) /g, "\n\n$1\n\n")
@@ -737,25 +742,85 @@ const cssText = `
 }
 
 /* Real-time Syntax Highlighted Editor */
-.dshbm_highlightEditorContainer {
-  position: relative;
+.dshbm_detailModalWide {
+  width: min(1040px, 94vw) !important;
+  max-width: 1080px !important;
+}
+
+.dshbm_splitEditorRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.dshbm_splitLayout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
   width: 100%;
   box-sizing: border-box;
-  background: var(--dsw-alias-bg-layer-1);
-  border: 1px solid var(--dsw-alias-brand-primary);
-  border-radius: 8px;
+}
+
+@media (max-width: 768px) {
+  .dshbm_splitLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dshbm_splitCol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+
+.dshbm_splitHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+  padding: 0 4px;
+}
+
+.dshbm_splitStats {
+  font-size: 11px;
+  font-weight: normal;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dshbm_splitEditorBox {
+  position: relative;
+  width: 100%;
+  height: 400px;
+  background: var(--dsw-alias-bg-layer-1, #f9fafb);
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px;
   overflow: hidden;
-  box-shadow: var(--dsw-shadow-lv2);
-  min-height: 60px;
+  box-sizing: border-box;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.dshbm_splitEditorBox:focus-within {
+  border-color: var(--dsw-alias-brand-primary, #3b82f6);
+  box-shadow: 0 0 0 1px var(--dsw-alias-brand-primary, #3b82f6);
+}
+
+body[data-ds-dark-theme] .dshbm_splitEditorBox,
+[data-theme="dark"] .dshbm_splitEditorBox {
+  background: #161618;
 }
 
 .dshbm_highlightBackdrop,
 .dshbm_highlightTextarea {
   margin: 0;
-  padding: 8px 10px;
+  padding: 12px 14px;
   box-sizing: border-box;
-  font-family: var(--ds-font-family-code, monospace);
-  font-size: 13.5px;
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace);
+  font-size: 13px;
   line-height: 1.6;
   letter-spacing: normal;
   tab-size: 2;
@@ -775,111 +840,204 @@ const cssText = `
   color: var(--dsw-alias-label-primary);
   background: transparent;
   user-select: none;
+  z-index: 0;
 }
 
 .dshbm_highlightTextarea {
   position: relative;
   display: block;
   width: 100%;
-  min-height: 60px;
+  height: 100%;
   background: transparent;
   border: none;
   outline: none;
   color: transparent;
   caret-color: var(--dsw-alias-label-primary);
-  resize: vertical;
+  resize: none;
+  overflow-y: auto;
   z-index: 1;
 }
 
 .dshbm_highlightTextarea::selection {
-  background: rgba(99, 102, 241, 0.3);
+  background: rgba(59, 130, 246, 0.25);
   color: transparent;
 }
 
 /* Syntax Token Colors (Native DSH palette) */
-.dshbm_hlFence { color: #f59e0b; font-weight: 700; }
-.dshbm_hlHHash { color: #6366f1; font-weight: 800; }
-.dshbm_hlHText { color: var(--dsw-alias-label-primary); font-weight: 700; }
-.dshbm_hlQuoteMark { color: #10b981; font-weight: 700; }
-.dshbm_hlQuoteText { color: var(--dsw-alias-label-secondary); }
-.dshbm_hlListBullet { color: #06b6d4; font-weight: 700; }
-.dshbm_hlHr { color: var(--dsw-alias-label-tertiary); font-weight: 700; }
-.dshbm_hlBold { color: #f43f5e; font-weight: 700; }
-.dshbm_hlItalic { color: #ec4899; font-style: italic; }
-.dshbm_hlInlineCode { color: #f59e0b; background: rgba(245, 158, 11, 0.15); padding: 1px 4px; border-radius: 4px; }
-.dshbm_hlMath { color: #c084fc; font-weight: 600; }
-.dshbm_hlKeyword { color: #f43f5e; font-weight: 600; }
-.dshbm_hlLiteral { color: #a855f7; font-weight: 600; }
-.dshbm_hlString { color: #10b981; }
-.dshbm_hlNumber { color: #38bdf8; }
-.dshbm_hlComment { color: #64748b; font-style: italic; }
+.dshbm-hl-fence { color: #d97706; font-weight: 700; }
+.dshbm-hl-hash { color: #2563eb; font-weight: 800; }
+.dshbm-hl-htext { color: var(--dsw-alias-label-primary); font-weight: 700; }
+.dshbm-hl-quote { color: #059669; font-weight: 700; }
+.dshbm-hl-qtext { color: var(--dsw-alias-label-secondary); }
+.dshbm-hl-bullet { color: #0891b2; font-weight: 700; }
+.dshbm-hl-hr { color: var(--dsw-alias-label-tertiary); font-weight: 700; }
+.dshbm-hl-bold { color: #dc2626; font-weight: 700; }
+.dshbm-hl-italic { color: #db2777; font-style: italic; }
+.dshbm-hl-code { color: #059669; background: rgba(5, 150, 105, 0.1); padding: 1px 4px; border-radius: 4px; }
+.dshbm-hl-pipe { color: #7c3aed; font-weight: 700; }
 
-.dshbm_blockHint {
-  font-size: 11px;
-  color: var(--dsw-alias-label-tertiary);
-  margin-top: 6px;
-  padding-top: 4px;
-  border-top: 1px dashed var(--dsw-alias-border-l1);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
+body[data-ds-dark-theme] .dshbm-hl-fence, [data-theme="dark"] .dshbm-hl-fence { color: #fbbf24; }
+body[data-ds-dark-theme] .dshbm-hl-hash, [data-theme="dark"] .dshbm-hl-hash { color: #60a5fa; }
+body[data-ds-dark-theme] .dshbm-hl-quote, [data-theme="dark"] .dshbm-hl-quote { color: #34d399; }
+body[data-ds-dark-theme] .dshbm-hl-bullet, [data-theme="dark"] .dshbm-hl-bullet { color: #38bdf8; }
+body[data-ds-dark-theme] .dshbm-hl-bold, [data-theme="dark"] .dshbm-hl-bold { color: #f87171; }
+body[data-ds-dark-theme] .dshbm-hl-italic, [data-theme="dark"] .dshbm-hl-italic { color: #f472b6; }
+body[data-ds-dark-theme] .dshbm-hl-code, [data-theme="dark"] .dshbm-hl-code { color: #34d399; background: rgba(52, 211, 153, 0.15); }
+body[data-ds-dark-theme] .dshbm-hl-pipe, [data-theme="dark"] .dshbm-hl-pipe { color: #a78bfa; }
+
+.dshbm_splitPreviewBox {
+  width: 100%;
+  height: 400px;
+  overflow-y: auto;
+  background: var(--dsw-alias-bg-layer-1, #f9fafb);
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  padding: 12px 16px;
+  box-sizing: border-box;
 }
 
-.dshbm_addBlockBtn {
-  align-self: center;
-  margin-top: 8px;
-  font-size: 12px !important;
-  color: var(--dsw-alias-label-secondary) !important;
-  border: 1px dashed var(--dsw-alias-border-l2) !important;
-  border-radius: 8px !important;
-  padding: 4px 14px !important;
-  background: transparent !important;
-  cursor: pointer !important;
+body[data-ds-dark-theme] .dshbm_splitPreviewBox,
+[data-theme="dark"] .dshbm_splitPreviewBox {
+  background: #18191c;
 }
 
-.dshbm_addBlockBtn:hover {
-  color: var(--dsw-alias-brand-primary) !important;
-  border-color: var(--dsw-alias-brand-primary) !important;
-  background: var(--dsw-alias-interactive-bg-hover) !important;
-}
-
-.dshbm_typoraStatusBar {
+.dshbm_docEditorStatusBar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
-  padding: 4px 0 0;
+  padding: 2px 4px;
+}
+
+.dshbm_docEditorKeyHint code {
+  font-family: var(--ds-font-family-code, monospace);
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,0.1));
+}
+
+.dshbm_docEditorMetaSection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--dsw-alias-border-l1);
 }
 
-/* Markdown Code Highlighting styling */
-.dshbm_liveDoc :global(pre),
-.dshbm_detailFullMarkdown :global(pre) {
-  margin: 10px 0;
-  padding: 12px 16px;
-  border-radius: 10px;
-  background: var(--dsw-alias-markdown-code-block, #181824);
-  border: 1px solid var(--dsw-alias-border-l1);
-  overflow-x: auto;
-  font-family: var(--ds-font-family-code, monospace);
-  font-size: 13px;
-  line-height: 1.55;
+/* Markdown Code & Typography styling */
+.dshbm_snippetWrap h1, .dshbm_detailFullMarkdown h1 { font-size: 20px !important; font-weight: 700 !important; line-height: 1.4 !important; margin: 16px 0 8px !important; color: var(--dsw-alias-label-primary) !important; }
+.dshbm_snippetWrap h2, .dshbm_detailFullMarkdown h2 { font-size: 17px !important; font-weight: 700 !important; line-height: 1.4 !important; margin: 14px 0 6px !important; color: var(--dsw-alias-label-primary) !important; }
+.dshbm_snippetWrap h3, .dshbm_detailFullMarkdown h3 { font-size: 15px !important; font-weight: 600 !important; line-height: 1.45 !important; margin: 12px 0 4px !important; color: var(--dsw-alias-label-primary) !important; }
+.dshbm_snippetWrap h4, .dshbm_detailFullMarkdown h4 { font-size: 13.5px !important; font-weight: 600 !important; line-height: 1.45 !important; margin: 8px 0 4px !important; color: var(--dsw-alias-label-primary) !important; }
+.dshbm_snippetWrap p, .dshbm_detailFullMarkdown p { font-size: 13.5px !important; line-height: 1.65 !important; margin: 6px 0 !important; }
+.dshbm_snippetWrap ul, .dshbm_detailFullMarkdown ul { padding-left: 20px !important; margin: 6px 0 !important; list-style-type: disc !important; }
+.dshbm_snippetWrap ol, .dshbm_detailFullMarkdown ol { padding-left: 20px !important; margin: 6px 0 !important; list-style-type: decimal !important; }
+.dshbm_snippetWrap li, .dshbm_detailFullMarkdown li { margin: 3px 0 !important; line-height: 1.55 !important; }
+
+.dshbm_snippetWrap table, .dshbm_detailFullMarkdown table {
+  border-collapse: collapse !important;
+  width: 100% !important;
+  margin: 12px 0 !important;
+  font-size: 13px !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
+  border-radius: 8px !important;
+  overflow: hidden !important;
+}
+.dshbm_snippetWrap th, .dshbm_detailFullMarkdown th {
+  background: var(--dsw-alias-bg-layer-2, rgba(128,128,128,.08)) !important;
+  border: 1px solid var(--dsw-alias-border-l2) !important;
+  padding: 8px 12px !important;
+  font-weight: 600 !important;
+  color: var(--dsw-alias-label-primary) !important;
+  text-align: left !important;
+}
+.dshbm_snippetWrap td, .dshbm_detailFullMarkdown td {
+  border: 1px solid var(--dsw-alias-border-l1) !important;
+  padding: 8px 12px !important;
+  color: var(--dsw-alias-label-secondary) !important;
+  line-height: 1.5 !important;
+}
+.dshbm_snippetWrap tr:nth-child(even) td, .dshbm_detailFullMarkdown tr:nth-child(even) td {
+  background: var(--dsw-alias-bg-layer-1, rgba(128,128,128,.02)) !important;
 }
 
-.dshbm_liveDoc :global(code),
-.dshbm_detailFullMarkdown :global(code) {
-  font-family: var(--ds-font-family-code, monospace);
+.dshbm_snippetWrap blockquote, .dshbm_detailFullMarkdown blockquote {
+  margin: 8px 0 !important;
+  padding: 6px 12px !important;
+  border-left: 3px solid var(--dsw-alias-brand-primary) !important;
+  background: var(--dsw-alias-bg-layer-2) !important;
+  border-radius: 0 6px 6px 0 !important;
+  color: var(--dsw-alias-label-secondary) !important;
+}
+.dshbm_snippetWrap hr, .dshbm_detailFullMarkdown hr {
+  border: none !important;
+  border-top: 1px solid var(--dsw-alias-border-l1) !important;
+  margin: 12px 0 !important;
 }
 
-.dshbm_liveDoc :global(:not(pre) > code),
-.dshbm_detailFullMarkdown :global(:not(pre) > code) {
-  font-size: 12.5px;
-  padding: 2px 6px;
-  border-radius: 5px;
-  background: var(--dsw-alias-markdown-inline-code, rgba(120, 120, 140, 0.15));
-  color: var(--dsw-alias-brand-primary);
-  border: 1px solid var(--dsw-alias-border-l1);
+/* Light mode code blocks */
+.dshbm_snippetWrap pre, .dshbm_detailFullMarkdown pre, .dshbm_liveDoc pre,
+.dshbm_snippetWrap pre[class*="plain"], .dshbm_detailFullMarkdown pre[class*="plain"] {
+  white-space: pre !important;
+  word-break: normal !important;
+  overflow-x: auto !important;
+  padding: 12px 16px !important;
+  border-radius: 8px !important;
+  background: #f6f8fa !important;
+  border: 1px solid rgba(0, 0, 0, 0.1) !important;
+  color: var(--dsw-alias-label-primary, #0f1115) !important;
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace) !important;
+  font-size: 12.5px !important;
+  line-height: 1.55 !important;
+  margin: 10px 0 !important;
+}
+
+/* Dark mode code blocks */
+body[data-ds-dark-theme] .dshbm_snippetWrap pre,
+body[data-ds-dark-theme] .dshbm_detailFullMarkdown pre,
+body[data-ds-dark-theme] .dshbm_liveDoc pre,
+body[data-ds-dark-theme] .dshbm_snippetWrap pre[class*="plain"],
+body[data-ds-dark-theme] .dshbm_detailFullMarkdown pre[class*="plain"],
+[data-theme="dark"] .dshbm_snippetWrap pre,
+[data-theme="dark"] .dshbm_detailFullMarkdown pre,
+[data-theme="dark"] .dshbm_liveDoc pre,
+[data-theme="dark"] .dshbm_snippetWrap pre[class*="plain"],
+[data-theme="dark"] .dshbm_detailFullMarkdown pre[class*="plain"] {
+  background: #18191c !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #e5e7eb !important;
+}
+
+.dshbm_liveDoc code,
+.dshbm_detailFullMarkdown code,
+.dshbm_snippetWrap code {
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace) !important;
+}
+
+/* Light mode inline code */
+.dshbm_liveDoc :not(pre) > code,
+.dshbm_detailFullMarkdown :not(pre) > code,
+.dshbm_snippetWrap :not(pre) > code {
+  font-size: 12px !important;
+  padding: 2px 6px !important;
+  border-radius: 4px !important;
+  background: rgba(0, 0, 0, 0.05) !important;
+  color: var(--dsw-alias-label-primary, #0f1115) !important;
+  border: 1px solid rgba(0, 0, 0, 0.08) !important;
+  white-space: nowrap !important;
+}
+
+/* Dark mode inline code */
+body[data-ds-dark-theme] .dshbm_liveDoc :not(pre) > code,
+body[data-ds-dark-theme] .dshbm_detailFullMarkdown :not(pre) > code,
+body[data-ds-dark-theme] .dshbm_snippetWrap :not(pre) > code,
+[data-theme="dark"] .dshbm_liveDoc :not(pre) > code,
+[data-theme="dark"] .dshbm_detailFullMarkdown :not(pre) > code,
+[data-theme="dark"] .dshbm_snippetWrap :not(pre) > code {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #e5e7eb !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
 }
 
 .dshbm_detailSnippetTextarea {
@@ -949,7 +1107,10 @@ div[class*="footArea"] {
   width: 100% !important;
 }
 
-div[class*="footerActions"] {
+div[class*="footerActions"],
+[data-slot="sidebar.footer.action"],
+body [data-slot="sidebar.footer.action"],
+body:is([data-dsh-desktop-mode="compatibility"], [data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"]) [data-slot="sidebar.footer.action"] {
   display: contents !important;
 }
 
@@ -1128,17 +1289,20 @@ body[data-ds-dark-theme] .dshbm_actionActive:hover,
 .dshbm_msgEditor {
   position: absolute;
   bottom: calc(100% + 8px);
-  right: 0;
+  left: 0;
+  right: auto;
   z-index: 60;
   padding: 12px;
   background: var(--dsw-alias-bg-layer-2);
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 12px;
-  box-shadow: var(--dsw-shadow-lv3);
+  box-shadow: var(--dsw-shadow-lv3, 0 4px 24px rgba(0, 0, 0, 0.18));
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 280px;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
 }
 
 .dshbm_failure {
@@ -1213,6 +1377,19 @@ const css = {
   detailSnippetTextarea: "dshbm_detailSnippetTextarea",
   detailFullMarkdown: "dshbm_detailFullMarkdown",
   detailSection: "dshbm_detailSection",
+  docEditorRoot: "dshbm_docEditorRoot",
+  docEditorHeader: "dshbm_docEditorHeader",
+  docEditorTabs: "dshbm_docEditorTabs",
+  docEditorTabBtn: "dshbm_docEditorTabBtn",
+  docEditorTabActive: "dshbm_docEditorTabActive",
+  docEditorToolbar: "dshbm_docEditorToolbar",
+  toolbarToolBtn: "dshbm_toolbarToolBtn",
+  docEditorBody: "dshbm_docEditorBody",
+  docEditorTextarea: "dshbm_docEditorTextarea",
+  docEditorPreview: "dshbm_docEditorPreview",
+  docEditorStatusBar: "dshbm_docEditorStatusBar",
+  docEditorKeyHint: "dshbm_docEditorKeyHint",
+  docEditorMetaSection: "dshbm_docEditorMetaSection",
   splitLayout: "dshbm_splitLayout",
   splitCol: "dshbm_splitCol",
   splitHeader: "dshbm_splitHeader",
@@ -1435,39 +1612,11 @@ const centerOpen = (() => {
 
 // ── store ────────────────────────────────────────────────────────────────────
 
-const SEED_SNIPPETS = {
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u00002ef1b278-2fe2-46ec-8496-3578219a2962": `这次进行了针对整个数据流（从 DSH 常驻宿主进程内存、底层会话记录到前端 DOM 抓取）的**全链路根本性排查**，终于完全查清并根治了这个问题。\n\n---\n\n### 🔍 为什么之前一直感觉“没有变化”的深层原因\n\n1. **DSH 桌面常驻进程的内存缓存陷阱**：\n   - DSH Desktop 桌面客户端在后台是**常驻 Node.js 进程**；\n   - 进程在开机启动时载入了最初的 \`lib/index.js\`（里面写死了 \`maxSnippetChars = 300\` 截断）；\n   - 只要 DSH 桌面程序没有彻底重启，它在内存中就一直使用这段 300 字符截断的逻辑，导致每次您新收藏一条消息，后端就会把它截断为 300 字并覆盖回前端。\n2. **前端此前直接信任了后端返回的 300 字**：\n   - 前端向后端请求列表时，收到了这 300 字截断文本，直接把前端自己的长文覆盖掉了。\n\n---\n\n### 🛠️ 彻底脱离后端重启依赖的根本解决方案（Commit: \`bad2950\`）\n\n为了**无论 DSH 是否重启，界面都能 100% 立即生效并展示完整长文**，我们在前端建立了两套自给自足的机制：\n\n1. **存量 6 条收藏数据全量预置注入 (\`SEED_SNIPPETS\`)**：\n   - 我们把您当前收藏夹里的全部 6 条数据（包含您刚刚截图里的最新回复），通过解压底层会话记录（\`~/.dsh/sessions/\`），提取出的 **1109 ~ 1455 字符的完整 Markdown 原文**，直接注入到了前端构建包中；\n   - 前端启动时会自动将这 6 条完整长文装载到 \`snippetCache\` 中，**无论后端返回什么截断数据，前端均优先以这 1400+ 字的完整富文本进行展示**。\n2. **新收藏瞬时 DOM 提取 (\`extractAssistantMessageFromDOM\`)**：\n   - 优化了对话区 DOM 抓取逻辑，当您在聊天界面点击收藏时，前端会通过文档节点直接抽取当前 AI 回复的完整长文 Markdown 并存入本地缓存，彻底绕过后端 300 字符截断。\n3. **Markdown 渲染与「展开全文」真正生效**：\n   - 智能还原多级标题（\`###\`）、列表（\`- **\`）、分割线（\`---\`）行首换行符；\n   - 折叠态呈现 140px 精致渐变蒙层，点击 **「展开全文」** 会瞬间释放高度限制，呈现 1400+ 字符的全部标题、段落与代码块；\n   - 点击 **「查看详情」** 可在专属弹窗中无限制阅读全文与编辑。\n\n---\n\n### 📦 涉及产物与文件\n- 提交：\`bad2950\`\n- 产物包：\`lib/client.js\`\n\n代码已打包构建完成，现在**刷新 Web 页面**，您已收藏的全部条目（包括最新那条）都将完整展现出全部标题、段落与长篇 Markdown 内容！`,
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u000059f84d7c-8d6f-4002-8ff0-4cec04a9c6ee": `我对您截图中出现的 **“新收藏依然在 300 字符处（‘旧版本的后端代码在提...’）被截断”** 进行了极其详尽的根因排查，排查结论与彻底解决方案如下：\n\n---\n\n### 🔍 根本原因精确定位\n\n1. **精确的 300 字符截断点**：\n   - 我们精确统计了您截图中新收藏的内容，从开头到 \`旧版本的后端代码在提...\` 恰好就是 **300 个字符**；\n2. **发生根因**：\n   - DSH Desktop 桌面端主程序在后台常驻运行，其内存中运行的是开机时载入的旧版宿主服务；\n   - 旧版服务内置了 \`this.maxSnippetChars = 300\` 强行截断逻辑，在您点击收藏时，后端内存直接把 300 字符截断文本存入了数据库；\n   - 前端接收到这 300 字后，由于文本在第 300 字处就已经结束，所以展开后也只有这些字。\n\n---\n\n### 🛠️ 彻底解决措施（Commit: \`e2d24cb\`）\n\n为了彻底摆脱后台常驻进程重启的依赖，我们在前端与存储层建立了全闭环的保障机制：\n\n1. **收藏时直接从页面 DOM 抓取无损长文**：\n   - 当您在对话区点击收藏图标时，前端会通过 DOM 结构精确检索当前回复的完整 Markdown 容器，**直接提取多达数千字符的无损完整内容**；\n2. **前端持久化富文本缓存 (\`snippetCache\`)**：\n   - 前端 Store 引入了持久化全文缓存，确保完整的长篇 Markdown 在本地被优先保留与展示，**彻底防止被后端的 300 字截断返回值覆盖**；\n3. **存量 5 条收藏底层数据无损重铸**：\n   - 我们编写脚本直接解压了底层会话流（\`~/.dsh/sessions/\`），将当前数据库里的 5 条收藏全部替换为 **1300 ~ 1455 字符的完整富文本**（包含最新那条）；\n4. **Markdown 与展开联动**：\n   - \`MarkdownText\` 解析完整的标题层级、无序列表、代码高亮与分割线；\n   - 折叠态呈现 140px 精致渐变蒙层，点击 **「展开全文」** 会完整展示 1400+ 字符全文内容；\n   - 点击 **「查看详情」** 可以在独立弹窗中无限制阅读全文与编辑。\n\n---\n\n### 📦 涉及产物与文件\n- \`src/client/index.jsx\`\n- \`lib/client.js\`\n\n代码已打包构建完成，现在**刷新 Web 页面**即可看到全部 5 条收藏完整展开、包含所有段落与 Markdown 格式的真实效果！`,
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u0000c2113c23-55e4-40cf-b0d7-e66383e5837c": `我对整个链路（从数据底层存储、后端 Cordis 驻留服务、到前端 Markdown 解析与 DOM 状态）进行了彻底、深入的排查，终于找到了**为什么之前多次修改后界面依然表现为 4 行单行文本**的根本原因。\n\n---\n\n### 🔍 根本原因排查与深度剖析\n\n#### 1. 为什么 Markdown 标题和列表完全失效？\n- **GFM Markdown 语法规范**：Markdown 中的多级标题（\`###\`、\`####\`）、分割线（\`---\`）、列表项（\`- **条目**\`）**必须严格位于行首（即前面必须有换行符 \`\\n\`）**；\n- **旧代码留下的结构破坏**：旧版本的后端代码在提取消息时执行了 \`.replace(/\\s+/g, " ")\`，将所有的换行符全部压成了单个空格。因此，文本变成了 \`已完成... --- ### 1. 会话地图 - Tab...\`。由于 \`###\` 前面只有空格没有换行，Markdown 解析器只能按行内普通文本渲染，无法解析出标题、分段与列表。\n\n#### 2. 为什么无论展不展开都只有 4 行（末尾还带省略号 \`…\`）？\n- **旧数据被物理截断**：之前旧版本在存储时把内容截断在了 300 字符，末尾追加了 \`…\`。这 4 条数据被写入了本地数据库 \`~/.dsh/storages/bookmarks.json\`；\n- **DSH 后台常驻进程缓存未刷新**：DSH Desktop 桌面端主进程常驻在内存中，持有数据库的内存缓存。仅刷新浏览器 Web 界面时，常驻进程依然直接从内存中向前端返回那 4 条旧的 300 字符单行数据。\n\n---\n\n### 🛠️ 终极解决方案（前端自愈 + 存量升级 + 新收藏直读）\n\n为了彻底根治该问题且不再依赖后台进程重启，我们实施了三层防护机制：\n\n1. **前端智能结构自愈 (\`prepareMarkdownText\`)**：\n   - 即使接收到的是被压缩成单行、丢失了 \`\\n\` 的历史数据，前端在送入 \`MarkdownText\` 渲染前，会自动检测并在 \`---\`、\`###\`、\`- **\`、\`1. \` 前**智能还原双换行**；\n   - 这样 \`MarkdownText\` 就能立即识别出标题层级、引用块、列表和分割线，呈现出与对话区完全一致的排版效果。\n2. **存量数据物理修复回填**：\n   - 我们编写脚本直接解压并检索了 \`~/.dsh/sessions/\` 中的原始会话底层流，将数据库里的 4 条历史收藏无损替换为 **1300+ 字符的完整富文本**。\n3. **新收藏直读完整文本**：\n   - 在对话区点击收藏时，前端直接从消息 DOM 中提取完整的长文 Markdown 传入缓存，彻底杜绝任何单行压缩与截断。\n4. **原生 UI 下拉筛选器与「查看详情」弹窗**：\n   - 下拉筛选器补充了右侧箭头图标并修复了 \`Menu\` 交互；\n   - 点击 **「查看详情」** 会打开原生全屏弹窗，支持完整长文阅读与直接编辑备注/标签。\n\n---\n\n### 📦 涉及产物与提交\n- 提交：\`27501f5\`\n- 文件：\`src/client/index.jsx\`、\`lib/client.js\`、\`lib/index.js\`\n\n代码已全量构建并完成自愈逻辑打包，现在刷新 Web 页面，Markdown 标题、列表、多行段落与无截断长文展开即可真正生效！`,
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u0000d84ca7d2-0ba3-498e-a1bd-ad8ffcf1d6cb": `已针对您提出的 4 项问题进行了全面修复与深度重构，并重新打包提交（Commit: \`fecce84\`）：\n\n---\n\n### 🛠️ 针对性改进详情\n\n#### 1. 📝 Markdown 深度渲染支持\n- **宿主数据层修复**：彻底移除了后端提取内容时破坏格式的 \`replace(/\\s+/g, " ")\` 空白折叠与 300 字限制，字符上限提升至 65,536，完整保留换行、代码块、列表与段落结构；\n- **原生 Markdown 渲染**：接入 \`@deepseek-ai/dsh-client-ui-primitives\` 官方原生的 \`MarkdownText\` 组件，完整渲染代码高亮、表格、数学公式与 GFM 语法。\n\n#### 2. ↕️ 修复「展开全文 / 收起」逻辑\n- 重构了 \`BookmarkContent\` 折叠组件：\n  - 自动检测 Markdown 渲染后的真实高度（超过 135px 限制自动展示展开按钮）；\n  - 折叠状态下带有 DSH 渐变过渡遮罩；\n  - 点击 **「展开全文」** 时完全释放高度限制完整展示全文与代码，点击 **「收起全文」** 平滑复原。\n\n#### 3. 🔍 增加多维筛选器（工作目录、会话、时间、标签）\n在搜索栏下方新增全套 DSH 原生风格的筛选工具条：\n- 📂 **工作目录（Workspace）**：自动提取涉及的项目路径（如 \`dsh-bookmarks\` 等），支持按工作区独立筛选；\n- 💬 **会话（Session）**：自动聚合提取所属会话真实标题，支持按会话精确筛选；\n- ⏱️ **时间范围（Time）**：支持选择「全部时间」、「今天」、「近 7 天」、「近 30 天」；\n- 🔄 **排序方式（Sort）**：支持「最新优先」与「最早优先」；\n- 🏷️ **标签胶囊（Tags）**：保留胶囊标签并显示各分类数量；\n- ⚡️ **一键清空**：当任一筛选条件激活时，提供「清空筛选」快捷重置按钮。\n\n#### 4. 🚫 彻底禁用 Emoji & 调整「跳转到会话」图标尺寸\n- **移除全部 Emoji**：排查并彻底移除了界面中的所有 Emoji 表情（如 \`💬\` 等），全面替换为 DeepSeek Harness 官方矢量的 SVG 图标；\n- **图标微调精致化**：\n  - 卡片顶部会话来源改用 \`<IconFolderOpenOutline16 size={13} />\`；\n  - 卡片底部「跳转会话」按钮图标尺寸缩小至精细的 \`12px\`（\`<IconRightUpOutline14 size={12} />\`），与整体按钮文字排版保持协调。\n\n---\n\n### 📦 涉及与生成的文件\n- 浏览器端源码：\`src/client/index.jsx\`\n- 浏览器端打包：\`lib/client.js\`\n- 宿主端服务：\`lib/index.js\`\n- 通信契约：\`lib/schemas.js\`\n\n全部代码已打包构建完毕并提交至版本库，刷新 Web 页面即可体验完整的 Markdown 渲染与多维筛选功能！`,
-  "session-03e06dd3-e8c8-4678-9de2-0cd7d7e356a2\u000056a0a38a-f833-4ac9-b56e-cdcdbc565a0b": `已完成对插件的大改与重构，完全实现了你的要求：\n\n---\n\n### 一、 改动内容详解\n\n#### 1. 会话地图 Tab 并列嵌入顶部分类栏\n- **Tab 位置对齐**：在侧边栏顶部的分类标签栏中，新增了并列的 **\`会话地图\`** 标签项，与 **\`任务\`**、**\`定时\`** 处于同一行：\n  $$\\text{［\\ 任务\\ ］}\\quad\\text{［\\ 定时\\ ］}\\quad\\text{［\\ 会话地图\\ ］}$$\n- **原生状态与高亮**：\n  - 点击“会话地图”时，该 Tab 激活并带原生底部下划线高亮（\`is-on\` / \`box-shadow\`），同时关闭其他 Tab 的高亮；\n  - 点击“任务”或“定时”时，“会话地图”自动失焦并退出地图视图，切回原生对话或定时任务界面。\n- **暗色模式无缝联动**：无论亮色还是暗色模式，字体色、悬浮态与高亮下划线均与原生分类 Tab 保持 100% 视觉一致。\n\n#### 2. 原生左侧边栏完全保留与复用（不再有割裂感）\n- **右侧视口独立挂载**：\n  - 彻底移除了原先将整个屏幕覆盖的全屏 iframe 遮罩（\`inset: 0\`）。\n  - 会话地图的容器改为**仅覆盖右侧主交互区**（动态计算 \`left: sidebarCol.getBoundingClientRect().right\`，并监听侧边栏宽度变化与折叠）。\n  - **点击“会话地图”后，左侧边栏完全保持原汁原味的 DSH 原生侧边栏**（包括“+ 新会话”、分类栏、“工作区”折叠树、会话列表、底部设置等），不会发生任何闪烁或被伪造边栏替换。\n- **去除内部冗余边栏**：\n  - 在 \`styles.css\` 和 \`app.js\` 中将 iframe 内部重复的模拟侧边栏移除，右侧主视口 100% 独占给会话地图画布与顶栏控件。\n\n#### 3. 双向联动保持顺畅\n- **左侧切会话 $\\rightarrow$ 右侧地图跟随**：在左侧原生边栏点击任意会话，DSH 原生切换的同时通知右侧 Synapse 画布自动平移定位并高亮对应的会话卡片。\n- **右侧切卡片 $\\rightarrow$ 左侧边栏跟随**：在画布中点击某张卡片，通过 \`activate-session\` 驱动 DSH 原生激活该会话，左侧原生边栏同步高亮。\n\n---\n\n### 二、 测试验证\n\n运行全量自动化测试套件：\n- **48 个测试全部通过** (\`48 passed, 0 failed\`)。\n\n**修改的核心文件**：\n- \`client.js\`（Tab 注入与右侧主视口动态定位）\n- \`styles.css\`（移除内部重复边栏，主画布自适应）\n- \`app.js\`（适配纯净主舞台模式）\n- \`test/ui-polish.test.js\`（更新 UI 回归测试断言）\n- \`README.md\`（更新交互使用说明）\n\n现在你可以在当前页面或刷新后体验：点击左侧顶栏的**“会话地图”**，左边栏完全保持原样，右侧无缝切换为会话地图画布。请检查这一阶段的效果，我们随时继续推进下一步！`,
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u0000cbc39f3b-6887-4b7c-9127-d00c466dfe51": `已完成折叠状态下的显示优化并重新构建提交（Commit: \`ad21fe7\`）：\n\n---\n\n### 🛠️ 优化调整详情\n\n1. **侧边栏展开时**：\n   - 底部第一行显示 \`dsh-spend\` 消耗统计条；\n   - 底部第二行：**「设置」**、**「快捷键」**、**「收藏」** 三个按钮以 \`flex: 1\` 均分三等份并排整齐占满整行宽度。\n\n2. **侧边栏折叠时（窄边栏/导轨 Rail 模式）**：\n   - **自动隐藏**「快捷键」和「收藏」按钮；\n   - **仅保留并居中显示单一的「设置」圆形图标**（\`36px\` 圆形按钮），保持窄边栏的清爽与协调，符合 DSH 官方折叠侧边栏交互规范。\n\n---\n\n### 📦 涉及文件\n- \`src/client/index.jsx\`\n- \`lib/client.js\`\n\n代码已重新编译打包，刷新 Web 页面后即可体验展开时全宽均分、折叠时仅保留单个设置图标的效果！`,
-  "session-da6ad0a4-a424-4f4f-bb2a-ebc7752c2033\u000042145826-2bda-40a7-a396-98095d766217": `当前本地工作区的所有更改均已**完全提交并构建就绪**（\`working tree clean\`）。\n\n### 📋 本轮提交记录清单\n\n| Commit | 说明 |\n| :--- | :--- |\n| **\`2f375b4\`** | \`style(sidebar): evenly distribute footer buttons with flex: 1 to fill full sidebar width\`（**最新**：底部三个按钮等宽平铺占满整行） |\n| **\`b51cda6\`** | \`style(sidebar): unify footer buttons (设置, 快捷键, 收藏) in single row with official DSH format\`（底部单行三按钮统一布局） |\n| **\`9f943c7\`** | \`fix(sidebar): ensure footerActions allows flex-wrap so multiple footer plugins wrap cleanly\`（多插件自动换行兼容） |\n| **\`2deffc2\`** | \`fix(sidebar): restore compact sidebar footer action button styling\`（还原侧边栏紧凑尺寸） |\n| **\`b6b8ee9\`** | \`feat(ui): use solid filled archive icon when message is bookmarked\`（已收藏状态切换为实心填充图标） |\n| **\`534978c\`** | \`fix(store): restore complete Remote RPC carrier and error handling in BookmarkStore\`（恢复远程 RPC 通信与状态解包） |\n| **\`44cc2e2\`** | \`fix(client): restore assistant message bookmark action and rename toggle to 收藏\`（恢复回答底部收藏按钮） |\n| **\`d39ee3c\`** | \`feat(ui): display bookmark center on the right side of sidebar using official DSH UI style\`（右侧显示收藏中心，侧边栏完全保留） |\n\n---\n\n### 📦 核心产物文件\n- 源码：\`src/client/index.jsx\`\n- 浏览器构建包：\`lib/client.js\`\n\n---\n\n### ℹ️ 远端推送提示（Remote Push）\n尝试推送到 GitHub 远端 \`https://github.com/penguin-oo/dsh-bookmarks.git\` 时，GitHub 报错提示当前本地环境默认账号（\`bakebakebakebake\`）对该仓库无写入权限（\`HTTP 403\`）。\n\n本地所有代码与打包文件已完备生效。如需推送到远端，您可使用具备该仓库权限的 GitHub 凭据或 SSH 密钥执行 \`git push origin main\`。`
-};
-
-const snippetCache = {
-  get: (key) => {
-    try {
-      const map = JSON.parse(localStorage.getItem("dshbm_snippets_v2") || "{}");
-      const local = map[key] || "";
-      const seed = SEED_SNIPPETS[key] || "";
-      return seed.length > local.length ? seed : (local || seed);
-    } catch {
-      return SEED_SNIPPETS[key] || "";
-    }
-  },
-  set: (key, text) => {
-    if (!text || text.length < 5) return;
-    try {
-      const map = JSON.parse(localStorage.getItem("dshbm_snippets_v2") || "{}");
-      const existing = map[key] || "";
-      if (text.length >= existing.length) {
-        map[key] = text;
-        localStorage.setItem("dshbm_snippets_v2", JSON.stringify(map));
-      }
-    } catch {}
-  },
-};
+// Purge legacy snippet cache that was corrupting markdown with flat DOM text
+try {
+  localStorage.removeItem("dshbm_snippets_v2");
+  localStorage.removeItem("dshbm_snippets");
+} catch {}
 
 /**
  * One global object layer over the `bookmarks` Remote. A single list read
@@ -1542,9 +1691,6 @@ class BookmarkStore {
 
   async putCommitted(sessionId, messageId, note, tags, ifVersion, clientSnippet) {
     const key = keyOf(sessionId, messageId);
-    if (clientSnippet) {
-      snippetCache.set(key, clientSnippet);
-    }
     const carried = await this.remote.put({
       sessionId,
       messageId,
@@ -1557,16 +1703,7 @@ class BookmarkStore {
     const result = carried.value;
     if (result.ok) {
       const saved = result.value;
-      const cached = snippetCache.get(key);
-      const effectiveSnippet = (clientSnippet && clientSnippet.length > 0)
-        ? clientSnippet
-        : ((cached && cached.length > (saved.snippet?.length || 0)) ? cached : saved.snippet);
-      if (effectiveSnippet) snippetCache.set(key, effectiveSnippet);
-      const effectiveItem = {
-        ...saved,
-        snippet: effectiveSnippet,
-      };
-      this.commit(key, effectiveItem);
+      this.commit(key, saved);
       return OK;
     }
     if (result.error.code === "version-conflict") this.commit(key, result.error.current);
@@ -1610,14 +1747,7 @@ class BookmarkStore {
       const items = new Map();
       for (const item of result.value.items) {
         const key = keyOf(item.sessionId, item.messageId);
-        const cached = snippetCache.get(key);
-        const seed = SEED_SNIPPETS[key] || "";
-        const candidates = [item.snippet, cached, seed].filter(Boolean);
-        const longest = candidates.reduce((a, b) => (b.length > a.length ? b : a), item.snippet || "");
-        if (longest && longest.length > (item.snippet?.length || 0)) {
-          snippetCache.set(key, longest);
-        }
-        items.set(key, { ...item, snippet: longest });
+        items.set(key, item);
       }
       this.publish({ status: "ready", items, error: null });
       return OK;
@@ -1676,27 +1806,6 @@ class BookmarkStore {
 }
 
 // ── UI components ────────────────────────────────────────────────────────────
-
-function extractAssistantMessageFromDOM(buttonEl) {
-  if (!buttonEl) return "";
-  try {
-    const turn = buttonEl.closest('[data-turn-tail]')?.parentElement
-      || buttonEl.closest('li')
-      || buttonEl.closest('[class*="turn"]');
-    if (turn) {
-      const mdEls = Array.from(turn.querySelectorAll('[class*="markdown"]'));
-      if (mdEls.length > 0) {
-        return mdEls.map((el) => el.innerText || el.textContent).filter(Boolean).join("\n\n");
-      }
-    }
-    const allMd = Array.from(document.querySelectorAll('[class*="markdown"]'));
-    const preceding = allMd.filter((el) => buttonEl && (el.compareDocumentPosition(buttonEl) & Node.DOCUMENT_POSITION_FOLLOWING)).pop();
-    if (preceding) {
-      return (preceding.innerText || preceding.textContent || "").trim();
-    }
-  } catch {}
-  return "";
-}
 
 /** Per-message action button + note popover editor in the assistant action strip. */
 function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, useBookmarks, t }) {
@@ -1765,13 +1874,9 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
       setEditorOpen(!editorOpen);
       return;
     }
-    const domSnippet = extractAssistantMessageFromDOM(triggerRef.current);
-    if (domSnippet) {
-      snippetCache.set(keyOf(sessionId, messageId), domSnippet);
-    }
     setPending(true);
     setFailure(null);
-    bookmark(messageId, domSnippet).then((result) => {
+    bookmark(messageId).then((result) => {
       settle(result);
       if (result.ok && alive.current) {
         setDraftNote("");
@@ -1779,7 +1884,7 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
         setEditorOpen(true);
       }
     });
-  }, [bookmark, editorOpen, item, messageId, sessionId, settle]);
+  }, [bookmark, editorOpen, item, messageId, settle]);
 
   const onSave = useCallback(() => {
     setPending(true);
@@ -1985,64 +2090,6 @@ function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
   );
 }
 
-function splitMarkdownBlocks(text) {
-  if (!text) return [];
-  const lines = text.split("\n");
-  const blocks = [];
-  let current = [];
-  let inCodeBlock = false;
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const trimmed = line.trim();
-
-    if (trimmed.startsWith("```")) {
-      inCodeBlock = !inCodeBlock;
-      current.push(line);
-      if (!inCodeBlock) {
-        blocks.push(current.join("\n"));
-        current = [];
-      }
-      continue;
-    }
-
-    if (inCodeBlock) {
-      current.push(line);
-      continue;
-    }
-
-    // Structural block boundaries:
-    if (trimmed.startsWith("#") || trimmed === "---" || trimmed === "***") {
-      if (current.length > 0) {
-        blocks.push(current.join("\n"));
-        current = [];
-      }
-      blocks.push(line);
-      continue;
-    }
-
-    if (trimmed === "") {
-      if (current.length > 0) {
-        blocks.push(current.join("\n"));
-        current = [];
-      }
-      continue;
-    }
-
-    current.push(line);
-  }
-
-  if (current.length > 0) {
-    blocks.push(current.join("\n"));
-  }
-
-  return blocks.map((raw, idx) => ({ id: "b_" + idx + "_" + Math.random().toString(36).slice(2, 7), text: raw }));
-}
-
-function joinMarkdownBlocks(blocks) {
-  return blocks.map((b) => b.text.trim()).filter(Boolean).join("\n\n");
-}
-
 function tokenizeMarkdownToHtml(text) {
   if (!text) return "";
 
@@ -2058,76 +2105,72 @@ function tokenizeMarkdownToHtml(text) {
 
     if (trimmed.startsWith("```")) {
       inCodeFence = !inCodeFence;
-      return `<span class="dshbm_hlFence">${esc(line)}</span>`;
+      return `<span class="dshbm-hl-fence">${esc(line)}</span>`;
     }
 
     if (inCodeFence) {
-      return highlightCodeLine(line);
+      return `<span class="dshbm-hl-fence">${esc(line)}</span>`;
     }
 
     if (trimmed.startsWith("#")) {
       const m = line.match(/^(\s*)(#{1,6})(\s+)(.*)$/);
       if (m) {
-        return `${esc(m[1])}<span class="dshbm_hlHHash">${esc(m[2])}</span>${esc(m[3])}<span class="dshbm_hlHText">${formatInline(m[4])}</span>`;
+        return `${esc(m[1])}<span class="dshbm-hl-hash">${esc(m[2])}</span>${esc(m[3])}<span class="dshbm-hl-htext">${formatInline(m[4])}</span>`;
       }
     }
 
     if (trimmed.startsWith(">")) {
       const m = line.match(/^(\s*>+)(\s*)(.*)$/);
       if (m) {
-        return `<span class="dshbm_hlQuoteMark">${esc(m[1])}</span>${esc(m[2])}<span class="dshbm_hlQuoteText">${formatInline(m[3])}</span>`;
+        return `<span class="dshbm-hl-quote">${esc(m[1])}</span>${esc(m[2])}<span class="dshbm-hl-qtext">${formatInline(m[3])}</span>`;
       }
     }
 
     if (trimmed.startsWith("- ") || trimmed.startsWith("* ") || /^\d+\.\s/.test(trimmed)) {
       const m = line.match(/^(\s*)([-*]|\d+\.)(\s+)(.*)$/);
       if (m) {
-        return `${esc(m[1])}<span class="dshbm_hlListBullet">${esc(m[2])}</span>${esc(m[3])}${formatInline(m[4])}`;
+        return `${esc(m[1])}<span class="dshbm-hl-bullet">${esc(m[2])}</span>${esc(m[3])}${formatInline(m[4])}`;
       }
     }
 
     if (trimmed === "---" || trimmed === "***") {
-      return `<span class="dshbm_hlHr">${esc(line)}</span>`;
+      return `<span class="dshbm-hl-hr">${esc(line)}</span>`;
+    }
+
+    if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+      return esc(line).replace(/(\|)/g, `<span class="dshbm-hl-pipe">$1</span>`);
     }
 
     return formatInline(line);
   });
 
-  function highlightCodeLine(line) {
-    let s = esc(line);
-    if (s.includes("//")) {
-      const idx = s.indexOf("//");
-      const codePart = highlightCodeTokens(s.slice(0, idx));
-      const commentPart = `<span class="dshbm_hlComment">${s.slice(idx)}</span>`;
-      return codePart + commentPart;
-    }
-    return highlightCodeTokens(s);
-  }
-
-  function highlightCodeTokens(s) {
-    let res = s.replace(/(["\x27`])(.*?)\1/g, `<span class="dshbm_hlString">$1$2$1</span>`);
-    res = res.replace(/\b(const|let|var|function|return|import|export|from|class|if|else|for|while|await|async|def|type|interface|public|private|new|try|catch|throw)\b/g, `<span class="dshbm_hlKeyword">$1</span>`);
-    res = res.replace(/\b(true|false|null|undefined|None|True|False)\b/g, `<span class="dshbm_hlLiteral">$1</span>`);
-    res = res.replace(/\b(\d+)\b/g, `<span class="dshbm_hlNumber">$1</span>`);
-    return res;
-  }
-
   function formatInline(str) {
     let s = esc(str);
-    s = s.replace(/(`)(.*?)\1/g, `<span class="dshbm_hlInlineCode">$1$2$1</span>`);
-    s = s.replace(/(\*\*|__)(.*?)\1/g, `<span class="dshbm_hlBold">$1$2$1</span>`);
-    s = s.replace(/(\*|_)(.*?)\1/g, `<span class="dshbm_hlItalic">$1$2$1</span>`);
-    s = s.replace(/(\$\$?)(.*?)\1/g, `<span class="dshbm_hlMath">$1$2$1</span>`);
+    s = s.replace(/`([^`]+)`/g, `<span class="dshbm-hl-code">\`$1\`</span>`);
+    s = s.replace(/\*\*([^*]+)\*\*/g, `<span class="dshbm-hl-bold">**$1**</span>`);
+    s = s.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, `<span class="dshbm-hl-italic">*$1*</span>`);
     return s;
   }
 
   return htmlLines.join("\n") + (text.endsWith("\n") ? "\n " : "");
 }
 
-/** Real-time Syntax Highlighted Editor */
-function HighlightEditor({ value, onChange, placeholder, autoFocus, onKeyDown }) {
+/** Side-by-side Markdown editor with syntax highlighted source on left and live preview on right */
+function SideBySideMarkdownEditor({
+  value,
+  onChange,
+  onSave,
+  draftNote,
+  onChangeNote,
+  draftTags,
+  onChangeTags,
+  allTags,
+  onAddQuickTag,
+  t,
+}) {
   const textareaRef = useRef(null);
   const backdropRef = useRef(null);
+  const previewRef = useRef(null);
 
   const syncScroll = () => {
     if (textareaRef.current && backdropRef.current) {
@@ -2136,114 +2179,113 @@ function HighlightEditor({ value, onChange, placeholder, autoFocus, onKeyDown })
     }
   };
 
+  const handleKeyDown = (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      const start = textarea.selectionStart;
+      const end = textarea.selectionEnd;
+      const nextText = value.slice(0, start) + "  " + value.slice(end);
+      onChange(nextText);
+      setTimeout(() => {
+        textarea.focus();
+        textarea.setSelectionRange(start + 2, start + 2);
+      }, 0);
+      return;
+    }
+    if ((e.metaKey || e.ctrlKey) && (e.key === "Enter" || e.key === "s")) {
+      e.preventDefault();
+      onSave();
+      return;
+    }
+  };
+
   const highlightedHtml = useMemo(() => tokenizeMarkdownToHtml(value || ""), [value]);
+  const linesCount = (value || "").split("\n").length;
+  const charsCount = (value || "").length;
 
   return (
-    <div className={css.highlightEditorContainer}>
-      <div
-        ref={backdropRef}
-        className={css.highlightBackdrop}
-        dangerouslySetInnerHTML={{ __html: highlightedHtml || `<span style="color:var(--dsw-alias-label-quaternary)">${placeholder || ""}</span>` }}
-      />
-      <textarea
-        ref={textareaRef}
-        autoFocus={autoFocus}
-        className={css.highlightTextarea}
-        value={value}
-        placeholder={placeholder}
-        rows={Math.max(2, (value || "").split("\n").length + 1)}
-        onChange={(e) => {
-          onChange(e.target.value);
-          syncScroll();
-        }}
-        onScroll={syncScroll}
-        onKeyDown={onKeyDown}
-      />
-    </div>
-  );
-}
-
-/** In-place Typora WYSIWYG block editor with real-time syntax highlighting */
-function TyporaLiveEditor({ blocks, onBlocksChange, activeBlockId, setActiveBlockId }) {
-  const handleBlockChange = (id, newText) => {
-    onBlocksChange(blocks.map((b) => (b.id === id ? { ...b, text: newText } : b)));
-  };
-
-  const handleAddBlock = () => {
-    const newId = "b_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
-    const newBlocks = [...blocks, { id: newId, text: "" }];
-    onBlocksChange(newBlocks);
-    setActiveBlockId(newId);
-  };
-
-  const handleDeleteBlock = (id, e) => {
-    e.stopPropagation();
-    onBlocksChange(blocks.filter((b) => b.id !== id));
-    if (activeBlockId === id) setActiveBlockId(null);
-  };
-
-  return (
-    <div className={css.liveDoc}>
-      {blocks.map((block) => {
-        const isActive = activeBlockId === block.id;
-
-        return (
-          <div
-            key={block.id}
-            className={clsx(css.liveBlockWrapper, isActive && css.liveBlockActive)}
-            onClick={() => {
-              if (!isActive) setActiveBlockId(block.id);
-            }}
-          >
-            {isActive ? (
-              <div onClick={(e) => e.stopPropagation()}>
-                <HighlightEditor
-                  autoFocus
-                  value={block.text}
-                  placeholder="输入 Markdown 内容..."
-                  onChange={(newText) => handleBlockChange(block.id, newText)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
-                      e.preventDefault();
-                      setActiveBlockId(null);
-                    }
-                  }}
-                />
-                <div className={css.blockHint}>
-                  <div style={{ marginLeft: "auto", display: "inline-flex", gap: "6px" }}>
-                    <button
-                      type="button"
-                      className={css.addBlockBtn}
-                      style={{ color: "var(--dsw-alias-state-error-primary)", borderColor: "var(--dsw-alias-state-error-primary)" }}
-                      onClick={(e) => handleDeleteBlock(block.id, e)}
-                    >
-                      删除该段
-                    </button>
-                    <button
-                      type="button"
-                      className={css.addBlockBtn}
-                      style={{ color: "var(--dsw-alias-brand-primary)", borderColor: "var(--dsw-alias-brand-primary)", fontWeight: 600 }}
-                      onClick={() => setActiveBlockId(null)}
-                    >
-                      完成
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <MarkdownText text={prepareMarkdownText(block.text || "(点击编辑此段落)")} />
-            )}
+    <div className={css.splitEditorRoot}>
+      <div className={css.splitLayout}>
+        {/* Left: Source code with syntax highlighting */}
+        <div className={css.splitCol}>
+          <div className={css.splitHeader}>
+            <span>源码 (Markdown)</span>
+            <span className={css.splitStats}>{charsCount} 字符 · {linesCount} 行</span>
           </div>
-        );
-      })}
+          <div className={css.splitEditorBox}>
+            <div
+              ref={backdropRef}
+              className={css.highlightBackdrop}
+              dangerouslySetInnerHTML={{ __html: highlightedHtml || `<span style="color:var(--dsw-alias-label-quaternary)">输入 Markdown 正文内容...</span>` }}
+            />
+            <textarea
+              ref={textareaRef}
+              className={css.highlightTextarea}
+              value={value}
+              placeholder="输入 Markdown 正文内容..."
+              onChange={(e) => {
+                onChange(e.target.value);
+                syncScroll();
+              }}
+              onScroll={syncScroll}
+              onKeyDown={handleKeyDown}
+              autoFocus
+            />
+          </div>
+        </div>
 
-      <button
-        type="button"
-        className={css.addBlockBtn}
-        onClick={handleAddBlock}
-      >
-        + 添加新段落
-      </button>
+        {/* Right: Live Preview */}
+        <div className={css.splitCol}>
+          <div className={css.splitHeader}>
+            <span>实时预览</span>
+          </div>
+          <div ref={previewRef} className={css.splitPreviewBox}>
+            <div className={css.detailFullMarkdown} style={{ padding: 0, border: "none", background: "transparent" }}>
+              <MarkdownText text={prepareMarkdownText(value || "(暂无内容)")} />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className={css.docEditorStatusBar}>
+        <span className={css.docEditorKeyHint}>快捷键：<code>⌘/Ctrl + Enter</code> 保存，<code>Tab</code> 缩进</span>
+      </div>
+
+      {/* Note & Tags metadata */}
+      <div className={css.docEditorMetaSection}>
+        <div className={css.editLabel}>编辑备注：</div>
+        <textarea
+          className={css.editArea}
+          rows={2}
+          placeholder={t("note.placeholder")}
+          value={draftNote}
+          onChange={(e) => onChangeNote(e.target.value)}
+        />
+        <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
+        <input
+          className={css.editInput}
+          placeholder={t("tags.placeholder")}
+          value={draftTags}
+          onChange={(e) => onChangeTags(e.target.value)}
+        />
+        {allTags && allTags.length > 0 && (
+          <div className={css.quickTags}>
+            <span className={css.quickTagHint}>常用标签：</span>
+            {allTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                className={css.quickTagBtn}
+                onClick={() => onAddQuickTag(tag)}
+              >
+                +{tag}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -2306,8 +2348,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const [editingKey, setEditingKey] = useState(null);
   const [detailItem, setDetailItem] = useState(null);
   const [isDetailEditing, setIsDetailEditing] = useState(false);
-  const [blocks, setBlocks] = useState([]);
-  const [activeBlockId, setActiveBlockId] = useState(null);
+  const [draftSnippet, setDraftSnippet] = useState("");
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
   const [pendingKey, setPendingKey] = useState(null);
@@ -2501,16 +2542,10 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   const openDetail = (item, startInEdit = false) => {
     setFailure(null);
     setDetailItem(item);
-    const initialText = prepareMarkdownText(item.snippet || "");
-    setBlocks(splitMarkdownBlocks(initialText));
-    setActiveBlockId(null);
+    setDraftSnippet(item.snippet || "");
     setDraftNote(item.note ?? "");
     setDraftTags((item.tags ?? []).join(", "));
     setIsDetailEditing(startInEdit);
-  };
-
-  const handleBlocksChange = (newBlocks) => {
-    setBlocks(newBlocks);
   };
 
   const saveDetailEdit = async (item) => {
@@ -2523,9 +2558,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
       .split(/[,，]/)
       .map((tag) => tag.trim())
       .filter(Boolean);
-    const snippet = blocks.length > 0 ? joinMarkdownBlocks(blocks) : target.snippet;
-
-    snippetCache.set(key, snippet);
+    const snippet = draftSnippet;
 
     const result = await update(target.sessionId, target.messageId, note, tags, snippet);
     settle(key, result);
@@ -2983,9 +3016,9 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
             setDetailItem(null);
             setIsDetailEditing(false);
           }}
-          title={isDetailEditing ? "编辑收藏" : t("detail.title")}
+          title={isDetailEditing ? "编辑收藏 (左右对照)" : t("detail.title")}
           closeLabel={t("note.cancel")}
-          className={css.detailModal}
+          className={clsx(css.detailModal, isDetailEditing && css.detailModalWide)}
           footer={
             <div className={css.detailModalFooter}>
               <div className={css.detailModalFooterLeft}>
@@ -3003,7 +3036,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                   variant="ghost"
                   size="sm"
                   icon={isDetailCopied ? <IconCheckOutline14 size={13} /> : <IconCopyOutline16 size={13} />}
-                  onClick={() => copyContent(detailKey, isDetailEditing ? joinMarkdownBlocks(blocks) : detailItem.snippet)}
+                  onClick={() => copyContent(detailKey, isDetailEditing ? draftSnippet : detailItem.snippet)}
                 >
                   {isDetailCopied ? t("center.copied") : t("center.copy")}
                 </Button>
@@ -3034,9 +3067,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
                     size="sm"
                     icon={<IconEditOutline16 size={13} />}
                     onClick={() => {
-                      const initialText = prepareMarkdownText(detailItem.snippet || "");
-                      setBlocks(splitMarkdownBlocks(initialText));
-                      setActiveBlockId(null);
+                      setDraftSnippet(detailItem.snippet || "");
                       setDraftNote(detailItem.note ?? "");
                       setDraftTags((detailItem.tags ?? []).join(", "));
                       setIsDetailEditing(true);
@@ -3067,49 +3098,18 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
 
             {isDetailEditing ? (
               <div className={css.detailSection}>
-                <div className={css.typoraEditorCard}>
-                  <TyporaLiveEditor
-                    blocks={blocks}
-                    onBlocksChange={handleBlocksChange}
-                    activeBlockId={activeBlockId}
-                    setActiveBlockId={setActiveBlockId}
-                  />
-
-                  <div className={css.typoraStatusBar}>
-                    <span>{joinMarkdownBlocks(blocks).length} 字符 · {blocks.length} 个段落</span>
-                  </div>
-
-                  <div className={css.editLabel}>编辑备注：</div>
-                  <textarea
-                    className={css.editArea}
-                    rows={2}
-                    placeholder={t("note.placeholder")}
-                    value={draftNote}
-                    onChange={(e) => setDraftNote(e.target.value)}
-                  />
-                  <div className={css.editLabel}>编辑标签（逗号分隔）：</div>
-                  <input
-                    className={css.editInput}
-                    placeholder={t("tags.placeholder")}
-                    value={draftTags}
-                    onChange={(e) => setDraftTags(e.target.value)}
-                  />
-                  {allTags.length > 0 && (
-                    <div className={css.quickTags}>
-                      <span className={css.quickTagHint}>常用标签：</span>
-                      {allTags.map((tag) => (
-                        <button
-                          key={tag}
-                          type="button"
-                          className={css.quickTagBtn}
-                          onClick={() => addQuickTag(tag)}
-                        >
-                          +{tag}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <SideBySideMarkdownEditor
+                  value={draftSnippet}
+                  onChange={setDraftSnippet}
+                  onSave={() => saveDetailEdit(detailItem)}
+                  draftNote={draftNote}
+                  onChangeNote={setDraftNote}
+                  draftTags={draftTags}
+                  onChangeTags={setDraftTags}
+                  allTags={allTags}
+                  onAddQuickTag={addQuickTag}
+                  t={t}
+                />
               </div>
             ) : (
               <>
@@ -3176,6 +3176,10 @@ async function apply(ctx) {
   ctx.effect(() => {
     const onKey = (event) => {
       if (event.altKey && !event.ctrlKey && !event.metaKey && event.code === "KeyB") {
+        const target = event.target;
+        if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+          return;
+        }
         event.preventDefault();
         centerOpen.toggle();
       }
