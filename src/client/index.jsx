@@ -1129,8 +1129,8 @@ body:is([data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"], 
   flex: 0 0 100% !important;
 }
 
-/* Row 2, Button 1 (Left): Native Settings button */
-[class*="footArea"] [class*="settingsArea"] {
+/* Row 2, Button 1 (Left): Native Settings trigger button */
+[class*="footArea"] > [class*="settingsArea"] {
   flex: 1 1 0px !important;
   min-width: 0 !important;
   width: auto !important;
@@ -1138,7 +1138,8 @@ body:is([data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"], 
   order: 1 !important;
 }
 
-[class*="footArea"] [class*="settingsArea"] button {
+[class*="footArea"] > [class*="settingsArea"] > button,
+[class*="footArea"] > [class*="settingsArea"] > [data-slot="sidebar.settings"] > button {
   flex: 1 1 0px !important;
   width: 100% !important;
   height: 36px !important;
@@ -1154,7 +1155,8 @@ body:is([data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"], 
   white-space: nowrap !important;
 }
 
-[class*="footArea"] [class*="settingsArea"] button:hover {
+[class*="footArea"] > [class*="settingsArea"] > button:hover,
+[class*="footArea"] > [class*="settingsArea"] > [data-slot="sidebar.settings"] > button:hover {
   background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
