@@ -1097,10 +1097,7 @@ body[data-ds-dark-theme] .dshbm_snippetWrap :not(pre) > code,
   gap: 8px;
 }
 
-/* Sidebar footer 3-button row layout (设置 | 快捷键 | 收藏) */
-html body [class*="footArea"],
-html body div[class*="footArea"],
-html body .hHd-Xa_footArea,
+/* Sidebar footer 3-button row layout (设置 | 快捷键 | 收藏) - strictly scoped to footArea */
 [class*="footArea"] {
   display: flex !important;
   flex-direction: row !important;
@@ -1111,20 +1108,21 @@ html body .hHd-Xa_footArea,
   box-sizing: border-box !important;
 }
 
-html body [class*="footerActions"],
-html body div[class*="footerActions"],
-html body .hHd-Xa_footerActions,
-html body [data-slot="sidebar.footer.action"],
-html body [data-slot="sidebar.footer.action"] > div:not(.dsu-widget),
-html body div[data-slot="sidebar.settings"],
-div[class*="footerActions"],
-[data-slot="sidebar.footer.action"] {
+[class*="footArea"] [class*="footerActions"],
+[class*="footArea"] [data-slot="sidebar.footer.action"] {
   display: contents !important;
 }
 
+body:is([data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"], [data-dsh-desktop-mode="compatibility"]) [class*="footArea"] [data-slot="sidebar.footer.action"] {
+  display: contents !important;
+  max-height: none !important;
+  overflow: visible !important;
+  flex-direction: row !important;
+}
+
 /* Row 1: Spend widget (100% full width) */
-html body .dsu-widget,
-html body [class*="dsu-widget"] {
+[class*="footArea"] .dsu-widget,
+[class*="footArea"] [class*="dsu-widget"] {
   width: 100% !important;
   order: 0 !important;
   margin-bottom: 4px !important;
@@ -1132,10 +1130,7 @@ html body [class*="dsu-widget"] {
 }
 
 /* Row 2, Button 1 (Left): Native Settings button */
-html body [class*="settingsArea"],
-html body div[class*="settingsArea"],
-html body .hHd-Xa_settingsArea,
-div[class*="settingsArea"] {
+[class*="footArea"] [class*="settingsArea"] {
   flex: 1 1 0px !important;
   min-width: 0 !important;
   width: auto !important;
@@ -1143,11 +1138,7 @@ div[class*="settingsArea"] {
   order: 1 !important;
 }
 
-html body button[class*="trigger"],
-html body .VOzbGW_trigger,
-html body [class*="trigger"],
-button[class*="trigger"],
-.VOzbGW_trigger {
+[class*="footArea"] [class*="settingsArea"] button {
   flex: 1 1 0px !important;
   width: 100% !important;
   height: 36px !important;
@@ -1163,15 +1154,12 @@ button[class*="trigger"],
   white-space: nowrap !important;
 }
 
-html body button[class*="trigger"]:hover,
-html body .VOzbGW_trigger:hover {
+[class*="footArea"] [class*="settingsArea"] button:hover {
   background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 /* Row 2, Button 2 (Middle): Shortcuts button */
-html body .dyn-kbd-foot-btn,
-html body button.dyn-kbd-foot-btn,
-.dyn-kbd-foot-btn {
+[class*="footArea"] .dyn-kbd-foot-btn {
   order: 2 !important;
   flex: 1 1 0px !important;
   min-width: 0 !important;
@@ -1191,14 +1179,12 @@ html body button.dyn-kbd-foot-btn,
   cursor: pointer !important;
 }
 
-html body .dyn-kbd-foot-btn:hover {
+[class*="footArea"] .dyn-kbd-foot-btn:hover {
   background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
 /* Row 2, Button 3 (Right): Bookmarks button */
-html body .dshbm_footerAction,
-html body button.dshbm_footerAction,
-.dshbm_footerAction {
+[class*="footArea"] .dshbm_footerAction {
   order: 3 !important;
   flex: 1 1 0px !important;
   min-width: 0 !important;
@@ -1218,7 +1204,7 @@ html body button.dshbm_footerAction,
   cursor: pointer !important;
 }
 
-html body .dshbm_footerAction:hover {
+[class*="footArea"] .dshbm_footerAction:hover {
   background: var(--dsw-alias-interactive-bg-hover) !important;
 }
 
@@ -1228,31 +1214,23 @@ html body .dshbm_footerAction:hover {
 }
 
 /* When sidebar is collapsed (rail mode): only show the single centered Settings button */
-html body [data-sidebar-collapsed] .dyn-kbd-foot-btn,
-html body [class*="collapsed"] .dyn-kbd-foot-btn,
-html body [data-sidebar-collapsed] .dshbm_footerAction,
-html body [class*="collapsed"] .dshbm_footerAction,
-[data-sidebar-collapsed] .dyn-kbd-foot-btn,
-[class*="collapsed"] .dyn-kbd-foot-btn,
-[data-sidebar-collapsed] .dshbm_footerAction,
-[class*="collapsed"] .dshbm_footerAction {
+[data-sidebar-collapsed] [class*="footArea"] .dyn-kbd-foot-btn,
+[class*="collapsed"] [class*="footArea"] .dyn-kbd-foot-btn,
+[data-sidebar-collapsed] [class*="footArea"] .dshbm_footerAction,
+[class*="collapsed"] [class*="footArea"] .dshbm_footerAction {
   display: none !important;
 }
 
-html body [data-sidebar-collapsed] [class*="footArea"],
-html body [class*="collapsed"] [class*="footArea"],
-[data-sidebar-collapsed] div[class*="footArea"],
-[class*="collapsed"] div[class*="footArea"] {
+[data-sidebar-collapsed] [class*="footArea"],
+[class*="collapsed"] [class*="footArea"] {
   display: flex !important;
   flex-direction: column !important;
   align-items: center !important;
   width: auto !important;
 }
 
-html body [data-sidebar-collapsed] [class*="settingsArea"],
-html body [class*="collapsed"] [class*="settingsArea"],
-[data-sidebar-collapsed] div[class*="settingsArea"],
-[class*="collapsed"] div[class*="settingsArea"] {
+[data-sidebar-collapsed] [class*="footArea"] [class*="settingsArea"],
+[class*="collapsed"] [class*="footArea"] [class*="settingsArea"] {
   width: auto !important;
   flex: none !important;
   display: flex !important;
