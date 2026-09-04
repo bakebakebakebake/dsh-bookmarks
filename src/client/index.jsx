@@ -7,7 +7,8 @@
 //   intact and fully interactive), mounted on the app shell's `shell.overlay` slot,
 //   with search, native DSH multi-filters (workspace, session, time, tags),
 //   Markdown rendering, detail modal, inline editing and Markdown export.
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, Component } from "react";
+import { createPortal } from "react-dom";
 import {
   Button,
   IconArchiveOutline20,
@@ -88,19 +89,29 @@ function prepareMarkdownText(text) {
 
 const cssText = `
 .dshbm_overlay {
-  position: absolute;
+  position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
-  z-index: 20;
+  z-index: 9999;
   display: flex;
   flex-direction: column;
   background: var(--dsw-alias-bg-base);
   pointer-events: auto;
   color: var(--dsw-alias-label-primary);
   border-left: 1px solid var(--dsw-alias-border-l1);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.25);
   overflow: hidden;
   box-sizing: border-box;
+  animation: dshbmFadeIn 0.15s ease-out;
+}
+
+.dshbm_backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(1px);
   animation: dshbmFadeIn 0.15s ease-out;
 }
 
@@ -1329,6 +1340,7 @@ body[data-ds-dark-theme] .dshbm_actionActive:hover,
 
 const css = {
   overlay: "dshbm_overlay",
+  backdrop: "dshbm_backdrop",
   head: "dshbm_head",
   headLeft: "dshbm_headLeft",
   headRight: "dshbm_headRight",
@@ -1556,6 +1568,21 @@ const en = {
 
 // ── shared plumbing ──────────────────────────────────────────────────────────
 
+const defaultT = (k) => zh[k] || en[k] || k;
+function getSafeT(t) {
+  if (typeof t === "function") {
+    return (k) => {
+      try {
+        const val = t(k);
+        return (val && val !== k) ? val : (zh[k] || en[k] || val || k);
+      } catch {
+        return zh[k] || en[k] || k;
+      }
+    };
+  }
+  return defaultT;
+}
+
 const OK = Object.freeze({ ok: true });
 const DISPOSED = Object.freeze({
   ok: false,
@@ -1639,7 +1666,7 @@ try {
  * controller does.
  */
 class BookmarkStore {
-  remote;
+  getRemote;
   view = INITIAL_VIEW;
   listeners = new Set();
   loadPromise = null;
@@ -1647,7 +1674,11 @@ class BookmarkStore {
   disposed = false;
 
   constructor(remote) {
-    this.remote = remote;
+    this.getRemote = typeof remote === "function" ? remote : () => remote;
+  }
+
+  get remote() {
+    return this.getRemote();
   }
 
   getSnapshot = () => this.view;
@@ -1704,8 +1735,10 @@ class BookmarkStore {
   }
 
   async putCommitted(sessionId, messageId, note, tags, ifVersion, clientSnippet) {
+    const remote = this.remote;
+    if (!remote) return fail("service-not-ready");
     const key = keyOf(sessionId, messageId);
-    const carried = await this.remote.put({
+    const carried = await remote.put({
       sessionId,
       messageId,
       ...(note === void 0 ? {} : { note }),
@@ -1725,7 +1758,9 @@ class BookmarkStore {
   }
 
   async deleteCommitted(sessionId, messageId, observed) {
-    const carried = await this.remote.delete({
+    const remote = this.remote;
+    if (!remote) return fail("service-not-ready");
+    const carried = await remote.delete({
       sessionId,
       messageId,
       ifVersion: observed.version,
@@ -1747,7 +1782,11 @@ class BookmarkStore {
 
   async load() {
     try {
-      const carried = await this.remote.list();
+      const remote = this.remote;
+      if (!remote) {
+        return OK;
+      }
+      const carried = await remote.list();
       if (this.disposed) return OK;
       if (!carried.ok) {
         this.publish({ status: "error", items: this.view.items, error: carried.error.message });
@@ -1819,12 +1858,21 @@ class BookmarkStore {
   }
 }
 
+let activeStore = null;
+
+function useBookmarksFallback(selector = (v) => v) {
+  if (!activeStore) return selector(INITIAL_VIEW);
+  const snapshot = useSyncExternalStore(activeStore.subscribe, activeStore.getSnapshot);
+  return selector(snapshot);
+}
+
 // ── UI components ────────────────────────────────────────────────────────────
 
 /** Per-message action button + note popover editor in the assistant action strip. */
 function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove, useBookmarks, t }) {
-  const item = useBookmarks((view) => view.items.get(keyOf(sessionId, messageId)));
-  const loadFailed = useBookmarks((view) => view.status === "error");
+  const useStore = typeof useBookmarks === "function" ? useBookmarks : useBookmarksFallback;
+  const item = useStore((view) => view.items.get(keyOf(sessionId, messageId)));
+  const loadFailed = useStore((view) => view.status === "error");
   const [editorOpen, setEditorOpen] = useState(false);
   const [draftNote, setDraftNote] = useState("");
   const [draftTags, setDraftTags] = useState("");
@@ -2006,17 +2054,35 @@ function BookmarkAction({ messageId, sessionId, ensure, bookmark, update, remove
 }
 
 /** Sidebar footer toggle for the bookmark center. */
-function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
+function BookmarkCenterToggle({
+  ensure,
+  refresh,
+  t,
+  wide = true,
+}) {
   if (!wide) return null;
-  const view = useBookmarks((value) => value);
+  const safeT = getSafeT(t);
+  const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
   const seeded = useRef(false);
+
   const seed = useCallback(() => {
     if (seeded.current) return;
     seeded.current = true;
-    ensure();
+    try {
+      ensure?.();
+    } catch {}
   }, [ensure]);
 
-  const label = t("center.title");
+  useEffect(() => {
+    if (open) {
+      seed();
+      try {
+        refresh?.();
+      } catch {}
+    }
+  }, [open, seed, refresh]);
+
+  const label = safeT("center.title");
 
   return (
     <button
@@ -2024,7 +2090,8 @@ function BookmarkCenterToggle({ ensure, useBookmarks, t, wide = true }) {
       className={css.footerAction}
       aria-label={label}
       title={label}
-      onClick={() => {
+      onClick={(e) => {
+        e.stopPropagation();
         seed();
         centerOpen.toggle();
       }}
@@ -2322,24 +2389,89 @@ function generateMarkdown(items, getSessionInfo) {
   return lines.join("\n");
 }
 
+class BookmarkErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, info) {
+    console.error("[dsh-bookmarks] Render error:", error, info);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: 24, color: "var(--dsw-alias-state-error-primary, #e5484d)", background: "var(--dsw-alias-bg-layer-1)", borderRadius: 12, margin: 24, boxShadow: "0 8px 32px rgba(0,0,0,0.2)" }}>
+          <h3 style={{ margin: "0 0 8px" }}>收藏面板加载异常</h3>
+          <p style={{ margin: "0 0 16px", fontSize: 13, opacity: 0.85 }}>{String(this.state.error?.message || this.state.error)}</p>
+          <Button variant="outline" size="sm" onClick={() => this.setState({ hasError: false, error: null })}>
+            重试
+          </Button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function BookmarkCenterModal(props) {
+  const [canClose, setCanClose] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setCanClose(true);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <>
+      <div
+        className={css.backdrop}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && canClose) {
+            props.onClose();
+          }
+        }}
+      />
+      <BookmarkErrorBoundary>
+        <BookmarkCenterOverlay {...props} />
+      </BookmarkErrorBoundary>
+    </>,
+    document.body
+  );
+}
+
 /** shell.overlay entry: renders the standalone center only while it is open. */
 function BookmarkCenterEntry({ ensure, refresh, remove, update, jumpTo, getSessionInfo, useBookmarks, t }) {
   const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
-  const view = useBookmarks((value) => value);
+  const safeT = getSafeT(t);
+  const useStore = typeof useBookmarks === "function" ? useBookmarks : useBookmarksFallback;
+  const view = useStore((value) => value);
   const seeded = useRef(false);
+
   useEffect(() => {
     if (open) {
       if (!seeded.current) {
         seeded.current = true;
-        ensure();
+        try {
+          ensure?.();
+        } catch {}
       }
-      refresh?.();
+      try {
+        refresh?.();
+      } catch {}
     }
   }, [open, ensure, refresh]);
+
   if (!open) return null;
   return (
-    <BookmarkCenterOverlay
-      t={t}
+    <BookmarkCenterModal
+      t={safeT}
       view={view}
       remove={remove}
       update={update}
@@ -2351,8 +2483,20 @@ function BookmarkCenterEntry({ ensure, refresh, remove, update, jumpTo, getSessi
 }
 
 /** The standalone bookmark center, positioned to the right of the sidebar. */
-function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo, onClose }) {
-  const [sidebarWidth, setSidebarWidth] = useState(280);
+function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessionInfo, onClose }) {
+  const t = getSafeT(rawT);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      const el =
+        document.querySelector('[data-pane="sidebar"]') ||
+        document.querySelector('div[class*="sidebarCol"]') ||
+        document.querySelector('[data-sidebar-collapsed]')?.firstElementChild ||
+        document.querySelector('aside');
+      return el && el.getBoundingClientRect().width > 50 ? el.getBoundingClientRect().width : 280;
+    } catch {
+      return 280;
+    }
+  });
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState(null);
   const [workspaceFilter, setWorkspaceFilter] = useState("all");
@@ -2376,6 +2520,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   useLayoutEffect(() => {
     const findSidebar = () => {
       return (
+        document.querySelector('[data-pane="sidebar"]') ||
         document.querySelector('div[class*="sidebarCol"]') ||
         document.querySelector('[data-sidebar-collapsed]')?.firstElementChild ||
         document.querySelector('aside')
@@ -2387,7 +2532,9 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
 
     const updateSidebar = () => {
       const rect = el.getBoundingClientRect();
-      setSidebarWidth(rect.width);
+      if (rect.width > 50) {
+        setSidebarWidth(rect.width);
+      }
     };
 
     updateSidebar();
@@ -2424,7 +2571,11 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
     return () => window.removeEventListener("keydown", onKey);
   }, [detailItem, editingKey, deleteConfirmKey, onClose]);
 
-  const items = useMemo(() => [...view.items.values()], [view]);
+  const items = useMemo(() => {
+    if (view?.items instanceof Map) return [...view.items.values()];
+    if (Array.isArray(view?.items)) return view.items;
+    return [];
+  }, [view]);
 
   // Extract unique workspaces
   const workspaces = useMemo(() => {
@@ -2650,7 +2801,7 @@ function BookmarkCenterOverlay({ t, view, remove, update, jumpTo, getSessionInfo
   return (
     <div
       className={css.overlay}
-      style={{ left: `${sidebarWidth}px` }}
+      style={{ left: `${Math.max(60, sidebarWidth || 280)}px` }}
       role="dialog"
       aria-label={t("center.title")}
     >
@@ -3172,17 +3323,30 @@ const inject = ["slots", "remote", "locale", "sessions"];
  * standalone center overlay.
  * @param ctx - client root context.
  */
-async function apply(ctx) {
+function apply(ctx) {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), "bookmarks: dictionaries");
-  await ctx.remote.$mount(TYPERT_REMOTE);
-  const remote = ctx.get("remote.bookmarks");
-  const store = new BookmarkStore(remote);
+  const store = new BookmarkStore(() => ctx.get("remote.bookmarks"));
+  activeStore = store;
+  const useBookmarks = (selector = (v) => v) => {
+    const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+    return selector(snapshot);
+  };
+
+  ctx.effect(async () => {
+    try {
+      await ctx.remote.$mount(TYPERT_REMOTE);
+      if (store.getSnapshot().status !== "cold") store.resync();
+    } catch (err) {
+      console.error("bookmarks: failed to mount remote", err);
+    }
+  }, "bookmarks: remote-mount");
   ctx.on("connection/reset", () => {
     if (store.getSnapshot().status !== "cold") store.resync();
   });
   ctx.effect(
     () => () => {
       store.dispose();
+      if (activeStore === store) activeStore = null;
     },
     "bookmarks: store dispose",
   );
@@ -3211,6 +3375,7 @@ async function apply(ctx) {
         locale: NS,
         inject: (sessionId) => ({
           sessionId,
+          useBookmarks,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
           bookmark: (messageId, clientSnippet) => store.bookmark(sessionId, messageId, clientSnippet),
@@ -3225,6 +3390,30 @@ async function apply(ctx) {
     };
   });
 
+  const sessionHelpers = {
+    refresh: () => store.refresh(),
+    update: (sessionId, messageId, note, tags, snippet) => store.update(sessionId, messageId, note, tags, snippet),
+    remove: (sessionId, messageId) => store.remove(sessionId, messageId),
+    jumpTo: (sessionId) => {
+      centerOpen.set(false);
+      ctx.sessions?.open?.(sessionId);
+    },
+    getSessionInfo: (sessionId) => {
+      try {
+        const snapshot = ctx.sessions?.list?.getSnapshot?.()?.byId?.[sessionId];
+        return {
+          title: snapshot?.title || `会话 ${sessionId.slice(0, 8)}`,
+          cwd: snapshot?.cwd || "",
+        };
+      } catch {
+        return {
+          title: `会话 ${sessionId.slice(0, 8)}`,
+          cwd: "",
+        };
+      }
+    },
+  };
+
   ctx.slots.inject("sidebar.footer.action", () => {
     const dispose = ctx.slots.register(
       {
@@ -3233,8 +3422,10 @@ async function apply(ctx) {
         order: 20,
         locale: NS,
         inject: () => ({
+          useBookmarks,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
+          ...sessionHelpers,
         }),
       },
       BookmarkCenterToggle,
@@ -3252,29 +3443,10 @@ async function apply(ctx) {
         order: 10,
         locale: NS,
         inject: () => ({
+          useBookmarks,
           hooks: { bookmarks: store },
           ensure: () => store.ensure(),
-          refresh: () => store.refresh(),
-          update: (sessionId, messageId, note, tags) => store.update(sessionId, messageId, note, tags),
-          remove: (sessionId, messageId) => store.remove(sessionId, messageId),
-          jumpTo: (sessionId) => {
-            centerOpen.set(false);
-            ctx.sessions.open(sessionId);
-          },
-          getSessionInfo: (sessionId) => {
-            try {
-              const snapshot = ctx.sessions?.list?.getSnapshot?.()?.byId?.[sessionId];
-              return {
-                title: snapshot?.title || `会话 ${sessionId.slice(0, 8)}`,
-                cwd: snapshot?.cwd || "",
-              };
-            } catch {
-              return {
-                title: `会话 ${sessionId.slice(0, 8)}`,
-                cwd: "",
-              };
-            }
-          },
+          ...sessionHelpers,
         }),
       },
       BookmarkCenterEntry,
