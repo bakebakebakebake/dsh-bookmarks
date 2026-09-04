@@ -64,6 +64,14 @@ function IconArchiveFill20({ size = 20, className }) {
   );
 }
 
+const DEFAULT_MARKDOWN_LABELS = {
+  code: {
+    copyLabel: "复制",
+    copiedLabel: "已复制",
+  },
+  footnotes: "脚注",
+};
+
 /** Prepares markdown text by recovering line breaks for flattened tokens. */
 function prepareMarkdownText(text) {
   if (!text) return "";
@@ -1613,11 +1621,13 @@ function describe(code) {
 }
 
 function fail(code) {
-  return { ok: false, error: { code, message: describe(code) } };
+  return { ok: false, error: { code: code || "unknown-error", message: describe(code) } };
 }
 
 function carrierFailure(error) {
-  return { ok: false, error: { code: error.code, message: error.message } };
+  const code = error?.code || "carrier-error";
+  const message = error?.message || describe(code);
+  return { ok: false, error: { code, message } };
 }
 
 /** Open/close cell shared by the sidebar toggle, the overlay, and Alt+B. */
@@ -1753,8 +1763,8 @@ class BookmarkStore {
       this.commit(key, saved);
       return OK;
     }
-    if (result.error.code === "version-conflict") this.commit(key, result.error.current);
-    return fail(result.error.code);
+    if (result?.error?.code === "version-conflict") this.commit(key, result.error.current);
+    return fail(result?.error?.code || "put-failed");
   }
 
   async deleteCommitted(sessionId, messageId, observed) {
@@ -1771,8 +1781,8 @@ class BookmarkStore {
       this.commit(keyOf(sessionId, messageId), null);
       return OK;
     }
-    if (result.error.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
-    return fail(result.error.code);
+    if (result?.error?.code === "version-conflict") this.commit(keyOf(sessionId, messageId), result.error.current);
+    return fail(result?.error?.code || "delete-failed");
   }
 
   dispose() {
@@ -1789,13 +1799,14 @@ class BookmarkStore {
       const carried = await remote.list();
       if (this.disposed) return OK;
       if (!carried.ok) {
-        this.publish({ status: "error", items: this.view.items, error: carried.error.message });
+        this.publish({ status: "error", items: this.view.items, error: carried.error?.message || "carrier-error" });
         return carrierFailure(carried.error);
       }
       const result = carried.value;
-      if (!result.ok) {
-        this.publish({ status: "error", items: this.view.items, error: describe(result.error.code) });
-        return fail(result.error.code);
+      if (!result || !result.ok) {
+        const code = result?.error?.code || "load-failed";
+        this.publish({ status: "error", items: this.view.items, error: describe(code) });
+        return fail(code);
       }
       const items = new Map();
       for (const item of result.value.items) {
@@ -2154,7 +2165,7 @@ function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
         ref={contentRef}
         className={isExpanded ? css.snippetExpanded : css.snippetClamped}
       >
-        <MarkdownText text={formattedText} />
+        <MarkdownText text={formattedText} labels={DEFAULT_MARKDOWN_LABELS} />
       </div>
       {canExpand && (
         <Button
@@ -2324,7 +2335,7 @@ function SideBySideMarkdownEditor({
           </div>
           <div ref={previewRef} className={css.splitPreviewBox}>
             <div className={css.detailFullMarkdown} style={{ padding: 0, border: "none", background: "transparent" }}>
-              <MarkdownText text={prepareMarkdownText(value || "(暂无内容)")} />
+              <MarkdownText text={prepareMarkdownText(value || "(暂无内容)")} labels={DEFAULT_MARKDOWN_LABELS} />
             </div>
           </div>
         </div>
@@ -2406,6 +2417,7 @@ class BookmarkErrorBoundary extends Component {
         <div style={{ padding: 24, color: "var(--dsw-alias-state-error-primary, #e5484d)", background: "var(--dsw-alias-bg-layer-1)", borderRadius: 12, margin: 24, boxShadow: "0 8px 32px rgba(0,0,0,0.2)" }}>
           <h3 style={{ margin: "0 0 8px" }}>收藏面板加载异常</h3>
           <p style={{ margin: "0 0 16px", fontSize: 13, opacity: 0.85 }}>{String(this.state.error?.message || this.state.error)}</p>
+          <pre style={{ fontSize: 11, whiteSpace: "pre-wrap", opacity: 0.7 }}>{String(this.state.error?.stack || '')}</pre>
           <Button variant="outline" size="sm" onClick={() => this.setState({ hasError: false, error: null })}>
             重试
           </Button>
@@ -3279,7 +3291,7 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
             ) : (
               <>
                 <div className={css.detailFullMarkdown}>
-                  <MarkdownText text={prepareMarkdownText(detailItem.snippet)} />
+                  <MarkdownText text={prepareMarkdownText(detailItem.snippet)} labels={DEFAULT_MARKDOWN_LABELS} />
                 </div>
 
                 {(detailItem.note || (detailItem.tags && detailItem.tags.length > 0)) && (
