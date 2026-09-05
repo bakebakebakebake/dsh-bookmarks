@@ -1406,10 +1406,21 @@ body:is([data-dsh-desktop-mode="extended"], [data-dsh-desktop-mode="advanced"], 
   justify-content: center !important;
 }
 
-[data-sidebar-collapsed] button[class*="trigger"],
-[data-sidebar-collapsed] .VOzbGW_trigger,
-[class*="collapsed"] button[class*="trigger"],
-[class*="collapsed"] .VOzbGW_trigger {
+[data-sidebar-collapsed] [class*="footArea"] .dsu-widget,
+[class*="collapsed"] [class*="footArea"] .dsu-widget {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  max-width: 36px !important;
+  flex: 0 0 36px !important;
+  margin: 4px auto !important;
+  order: 0 !important;
+}
+
+[data-sidebar-collapsed] [class*="footArea"] [class*="settingsArea"] button[class*="trigger"],
+[data-sidebar-collapsed] [class*="footArea"] [class*="settingsArea"] .VOzbGW_trigger,
+[class*="collapsed"] [class*="footArea"] [class*="settingsArea"] button[class*="trigger"],
+[class*="collapsed"] [class*="footArea"] [class*="settingsArea"] .VOzbGW_trigger {
   width: 36px !important;
   height: 36px !important;
   border-radius: 50% !important;
