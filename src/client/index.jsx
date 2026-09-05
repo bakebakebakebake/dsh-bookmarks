@@ -64,6 +64,14 @@ function IconArchiveFill20({ size = 20, className }) {
   );
 }
 
+const DEFAULT_MARKDOWN_LABELS = {
+  code: {
+    copyLabel: "复制",
+    copiedLabel: "已复制",
+  },
+  footnotes: "脚注",
+};
+
 /** Prepares markdown text by recovering line breaks for flattened tokens. */
 function prepareMarkdownText(text) {
   if (!text) return "";
@@ -2161,7 +2169,7 @@ function BookmarkContent({ snippet, isExpanded, onToggleExpand, t }) {
         ref={contentRef}
         className={isExpanded ? css.snippetExpanded : css.snippetClamped}
       >
-        <MarkdownText text={formattedText} />
+        <MarkdownText text={formattedText} labels={DEFAULT_MARKDOWN_LABELS} />
       </div>
       {canExpand && (
         <Button
@@ -2331,7 +2339,7 @@ function SideBySideMarkdownEditor({
           </div>
           <div ref={previewRef} className={css.splitPreviewBox}>
             <div className={css.detailFullMarkdown} style={{ padding: 0, border: "none", background: "transparent" }}>
-              <MarkdownText text={prepareMarkdownText(value || "(暂无内容)")} />
+              <MarkdownText text={prepareMarkdownText(value || "(暂无内容)")} labels={DEFAULT_MARKDOWN_LABELS} />
             </div>
           </div>
         </div>
@@ -3238,7 +3246,7 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
             ) : (
               <>
                 <div className={css.detailFullMarkdown}>
-                  <MarkdownText text={prepareMarkdownText(detailItem.snippet)} />
+                  <MarkdownText text={prepareMarkdownText(detailItem.snippet)} labels={DEFAULT_MARKDOWN_LABELS} />
                 </div>
 
                 {(detailItem.note || (detailItem.tags && detailItem.tags.length > 0)) && (
