@@ -2512,32 +2512,6 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
   const [deleteConfirmKey, setDeleteConfirmKey] = useState(null);
   const searchInputRef = useRef(null);
 
-  useLayoutEffect(() => {
-    const findSidebar = () => {
-      return (
-        document.querySelector('[data-pane="sidebar"]') ||
-        document.querySelector('div[class*="sidebarCol"]') ||
-        document.querySelector('[data-sidebar-collapsed]')?.firstElementChild ||
-        document.querySelector('aside')
-      );
-    };
-
-    const el = findSidebar();
-    if (!el) return;
-
-    const updateSidebar = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 50) {
-        setSidebarWidth(rect.width);
-      }
-    };
-
-    updateSidebar();
-    const observer = new ResizeObserver(updateSidebar);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   useEffect(() => {
     const onKey = (event) => {
       if (event.key === "Escape") {
