@@ -9,6 +9,7 @@
 //   Markdown rendering, detail modal, inline editing and Markdown export.
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, Component } from "react";
 import { createPortal } from "react-dom";
+import { createRoot } from "react-dom/client";
 import {
   Button,
   IconArchiveOutline20,
@@ -93,46 +94,185 @@ function prepareMarkdownText(text) {
   return res;
 }
 
+function cleanOutlineTitle(text) {
+  return String(text || "")
+    .replace(/!\[.*?\]\(.*?\)/g, "")
+    .replace(/\[(.*?)\]\(.*?\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/[*_~]/g, "")
+    .trim();
+}
+
+function extractMarkdownOutline(text) {
+  const lines = String(text || "").split("\n");
+  const outline = [];
+  let inCode = false;
+  let codeFence = "";
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const fence = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+    if (fence) {
+      const marker = fence[1][0];
+      if (!inCode) {
+        inCode = true;
+        codeFence = marker;
+      } else if (codeFence === marker) {
+        inCode = false;
+        codeFence = "";
+      }
+      continue;
+    }
+    if (inCode) continue;
+    const atx = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*$/);
+    if (atx) {
+      const level = atx[1].length;
+      const title = cleanOutlineTitle(atx[2]);
+      if (title) outline.push({ level, title, sourceIndex: index });
+      continue;
+    }
+    const setext = lines[index + 1]?.match(/^\s{0,3}(=+|-+)\s*$/);
+    if (setext && line.trim() && !line.startsWith(" ") && !line.startsWith("#")) {
+      const level = setext[1][0] === "=" ? 1 : 2;
+      const title = cleanOutlineTitle(line);
+      if (title) outline.push({ level, title, sourceIndex: index });
+      index += 1;
+    }
+  }
+  return outline;
+}
+
 // ── styles ───────────────────────────────────────────────────────────────────
 
 const cssText = `
-.dshbm_overlay {
-  position: fixed;
-  inset: 48px auto auto 50%;
-  transform: translateX(-50%);
-  width: min(1080px, calc(100vw - 64px));
-  height: min(840px, calc(100vh - 96px));
-  z-index: 9999;
-  display: flex;
-  flex-direction: column;
+/* Center Column View for dsh-bookmarks */
+html[data-dsh-bookmarks-active] [data-pane="conversation"] > *:not([data-dsh-bookmarks-view]),
+html[data-dsh-bookmarks-active] [class*="centerCol"] > *:not([data-dsh-bookmarks-view]),
+html[data-dsh-bookmarks-active] .dshDesktopConversationSurface > *:not([data-dsh-bookmarks-view]),
+html[data-dsh-bookmarks-active] [class*="ConversationSurface"] > *:not([data-dsh-bookmarks-view]) {
+  display: none !important;
+}
+
+html[data-dsh-bookmarks-active] [data-pane="conversation"],
+html[data-dsh-bookmarks-active] [class*="centerCol"],
+html[data-dsh-bookmarks-active] .dshDesktopConversationSurface,
+html[data-dsh-bookmarks-active] [class*="ConversationSurface"] {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  height: 100% !important;
+  flex: 1 1 0% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  position: relative !important;
+}
+
+.dshbm_view {
+  display: none;
+}
+
+html[data-dsh-bookmarks-active] .dshbm_view {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  width: 100% !important;
+  max-height: 100% !important;
+  max-width: 100% !important;
+  min-height: 0 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
   background: var(--dsw-alias-bg-base);
-  pointer-events: auto;
   color: var(--dsw-alias-label-primary);
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 16px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.38);
-  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  position: relative !important;
+  box-sizing: border-box !important;
+}
+
+/* Sidebar Navigation Entry */
+.dsh-bookmarks-entry {
+  appearance: none;
   box-sizing: border-box;
-  animation: dshbmModalEnter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  width: 100%;
+  height: 32px;
+  margin: 1px 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary, inherit);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 20px;
+  cursor: pointer;
+  text-align: left;
+  user-select: none;
+  flex: none;
+  transition: background-color .15s ease, color .15s ease;
+}
+.dsh-bookmarks-entry:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.08));
+  color: var(--dsw-alias-label-primary, inherit);
+}
+.dsh-bookmarks-entry:active,
+.dsh-bookmarks-entry[data-active="true"] {
+  background: var(--dsw-alias-interactive-bg-active, rgba(128,128,128,.14));
+  color: var(--dsw-alias-label-primary, inherit);
+  font-weight: 500;
+}
+.dsh-bookmarks-entry-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--dsw-alias-label-secondary, #8a8f98);
+}
+.dsh-bookmarks-entry:hover .dsh-bookmarks-entry-icon,
+.dsh-bookmarks-entry[data-active="true"] .dsh-bookmarks-entry-icon {
+  color: var(--dsw-alias-brand-primary, inherit);
+}
+.dsh-bookmarks-entry-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.dsh-bookmarks-entry-badge {
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,128,.1));
+  color: var(--dsw-alias-label-tertiary, #8a8f98);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+[data-sidebar-collapsed] .dsh-bookmarks-entry,
+[class*="_collapsed"] .dsh-bookmarks-entry {
+  width: 36px; height: 36px; min-width: 36px;
+  margin: 0 0 8px; padding: 0;
+  justify-content: center; gap: 0; text-align: center;
+  background: transparent;
+  border-radius: 8px;
+}
+[data-sidebar-collapsed] .dsh-bookmarks-entry .dsh-bookmarks-entry-label,
+[data-sidebar-collapsed] .dsh-bookmarks-entry .dsh-bookmarks-entry-badge,
+[class*="_collapsed"] .dsh-bookmarks-entry .dsh-bookmarks-entry-label,
+[class*="_collapsed"] .dsh-bookmarks-entry .dsh-bookmarks-entry-badge {
+  display: none;
 }
 
-.dshbm_backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(4px);
-  animation: dshbmFadeIn 0.15s ease-out;
-}
-
-@keyframes dshbmModalEnter {
-  from { opacity: 0; transform: translate(-50%, 12px) scale(0.98); }
-  to { opacity: 1; transform: translate(-50%, 0) scale(1); }
-}
-
-@keyframes dshbmFadeIn {
-  from { opacity: 0; transform: translateX(6px); }
-  to { opacity: 1; transform: translateX(0); }
+.dshbm_footerAction[data-active="true"] {
+  color: var(--dsw-alias-brand-primary, #3e63dd);
+  background: var(--dsw-alias-interactive-bg-active, rgba(128, 128, 128, 0.14));
 }
 
 .dshbm_head {
@@ -159,6 +299,7 @@ const cssText = `
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  padding-right: 76px;
 }
 
 .dshbm_headDivider {
@@ -1354,7 +1495,8 @@ body[data-ds-dark-theme] .dshbm_actionActive:hover,
 `;
 
 const css = {
-  overlay: "dshbm_overlay",
+  view: "dshbm_view",
+  overlay: "dshbm_view",
   backdrop: "dshbm_backdrop",
   head: "dshbm_head",
   headLeft: "dshbm_headLeft",
@@ -1517,6 +1659,10 @@ const zh = {
   "center.confirm": "确定",
   "center.clearFilters": "清空筛选",
   "detail.title": "收藏详情",
+  "detail.outline": "文章大纲",
+  "detail.outlineShow": "显示大纲",
+  "detail.outlineHide": "隐藏大纲",
+  "detail.outlineEmpty": "未检测到 Markdown 标题",
   "export.exportedAt": "导出时间",
   "export.session": "会话",
   "export.tags": "标签",
@@ -1568,6 +1714,10 @@ const en = {
   "center.confirm": "Confirm",
   "center.clearFilters": "Clear filters",
   "detail.title": "Bookmark Details",
+  "detail.outline": "Outline",
+  "detail.outlineShow": "Show outline",
+  "detail.outlineHide": "Hide outline",
+  "detail.outlineEmpty": "No Markdown headings found",
   "export.exportedAt": "Exported at",
   "export.session": "Session",
   "export.tags": "Tags",
@@ -2431,75 +2581,12 @@ class BookmarkErrorBoundary extends Component {
   }
 }
 
-function BookmarkCenterModal(props) {
-  const [canClose, setCanClose] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setCanClose(true);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (typeof document === "undefined") return null;
-
-  return createPortal(
-    <>
-      <div
-        className={css.backdrop}
-        onClick={(e) => {
-          if (e.target === e.currentTarget && canClose) {
-            props.onClose();
-          }
-        }}
-      />
-      <BookmarkErrorBoundary>
-        <BookmarkCenterOverlay {...props} />
-      </BookmarkErrorBoundary>
-    </>,
-    document.body
-  );
-}
-
-/** shell.overlay entry: renders the standalone center only while it is open. */
-function BookmarkCenterEntry({ ensure, refresh, remove, update, jumpTo, getSessionInfo, useBookmarks, t }) {
-  const open = useSyncExternalStore(centerOpen.subscribe, centerOpen.get);
-  const safeT = getSafeT(t);
+/** The standalone bookmark center view mounted in the center conversation column. */
+function BookmarkCenterView({ t: rawT, view, remove, update, jumpTo, getSessionInfo, useBookmarks, onClose }) {
+  const safeT = getSafeT(rawT);
+  const t = safeT;
   const useStore = typeof useBookmarks === "function" ? useBookmarks : useBookmarksFallback;
-  const view = useStore((value) => value);
-  const seeded = useRef(false);
-
-  useEffect(() => {
-    if (open) {
-      if (!seeded.current) {
-        seeded.current = true;
-        try {
-          ensure?.();
-        } catch {}
-      }
-      try {
-        refresh?.();
-      } catch {}
-    }
-  }, [open, ensure, refresh]);
-
-  if (!open) return null;
-  return (
-    <BookmarkCenterModal
-      t={safeT}
-      view={view}
-      remove={remove}
-      update={update}
-      jumpTo={jumpTo}
-      getSessionInfo={getSessionInfo}
-      onClose={() => centerOpen.set(false)}
-    />
-  );
-}
-
-/** The standalone bookmark center modal dialog. */
-function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessionInfo, onClose }) {
-  const t = getSafeT(rawT);
+  const currentView = view ?? useStore((val) => val);
   const [query, setQuery] = useState("");
   const [tagFilter, setTagFilter] = useState(null);
   const [workspaceFilter, setWorkspaceFilter] = useState("all");
@@ -2549,10 +2636,10 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
   }, [detailItem, editingKey, deleteConfirmKey, onClose]);
 
   const items = useMemo(() => {
-    if (view?.items instanceof Map) return [...view.items.values()];
-    if (Array.isArray(view?.items)) return view.items;
+    if (currentView?.items instanceof Map) return [...currentView.items.values()];
+    if (Array.isArray(currentView?.items)) return currentView.items;
     return [];
-  }, [view]);
+  }, [currentView]);
 
   // Extract unique workspaces
   const workspaces = useMemo(() => {
@@ -2776,11 +2863,7 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
   const isDetailCopied = detailKey ? copiedKey === detailKey : false;
 
   return (
-    <div
-      className={css.overlay}
-      role="dialog"
-      aria-label={t("center.title")}
-    >
+    <>
       <div className={css.head}>
         <div className={css.headLeft}>
           <div className={css.headTitleGroup}>
@@ -2922,10 +3005,10 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
           </div>
 
           <div className={css.list}>
-            {view.status === "loading" && items.length === 0 && (
+            {currentView?.status === "loading" && items.length === 0 && (
               <div className={css.empty}>…</div>
             )}
-            {view.status !== "loading" && items.length === 0 && (
+            {currentView?.status !== "loading" && items.length === 0 && (
               <div className={css.empty}>
                 <span className={css.emptyIcon}>
                   <IconArchiveOutline20 size={40} />
@@ -3273,8 +3356,250 @@ function BookmarkCenterOverlay({ t: rawT, view, remove, update, jumpTo, getSessi
           </div>
         </Modal>
       )}
-    </div>
+    </>
   );
+}
+
+// ── Center View Mounting & Sidebar Integration ───────────────────────────────
+
+const CONVERSATION_COLUMN_SELECTOR =
+  '[data-pane="conversation"], [class*="centerCol"], .dshDesktopConversationSurface, [class*="ConversationSurface"]';
+const ACTIVE_ATTR = "data-dsh-bookmarks-active";
+const OTHER_ACTIVE_ATTRS = [
+  "data-dsh-atb-active",
+  "data-dsh-talkmap-active",
+  "data-dsh-taskboard-active",
+  "data-dsh-ssh-active",
+  "data-dsh-synapse-active",
+];
+const ACTIVATE_EVENT = "dsh-panel-activate";
+const PANEL_NAME = "dsh-bookmarks";
+
+function conversationColumn() {
+  return document.querySelector(CONVERSATION_COLUMN_SELECTOR) || undefined;
+}
+
+function mountBookmarkCenterView(helpers) {
+  let root = undefined;
+  let container = undefined;
+
+  const ensureMounted = () => {
+    const column = conversationColumn();
+    if (!column) return;
+
+    // 清理页面上任何旧的或重复的容器，保持严格单例
+    const existingList = Array.from(document.querySelectorAll("[data-dsh-bookmarks-view]"));
+    if (container !== undefined && document.body.contains(container)) {
+      for (const el of existingList) {
+        if (el !== container) el.remove();
+      }
+      return;
+    }
+
+    if (existingList.length > 0) {
+      container = existingList[0];
+      for (let i = 1; i < existingList.length; i++) {
+        existingList[i].remove();
+      }
+      if (container.parentElement !== column) {
+        column.appendChild(container);
+      }
+    } else {
+      container = document.createElement("div");
+      container.dataset.dshBookmarksView = "";
+      container.className = "dshbm_view";
+      column.appendChild(container);
+    }
+
+    if (root) {
+      root.unmount();
+    }
+    root = createRoot(container);
+    root.render(
+      <BookmarkErrorBoundary>
+        <BookmarkCenterView {...helpers} onClose={() => centerOpen.set(false)} />
+      </BookmarkErrorBoundary>
+    );
+  };
+
+  const waitObserver = new MutationObserver(() => {
+    if (container === undefined || !document.body.contains(container)) {
+      ensureMounted();
+    }
+  });
+  waitObserver.observe(document.body, { childList: true, subtree: true });
+
+  const retryTimer = setInterval(() => {
+    if (container === undefined || !document.body.contains(container)) {
+      ensureMounted();
+    }
+  }, 2000);
+
+  const applyActive = () => {
+    const isOpen = centerOpen.get();
+    if (isOpen) {
+      for (const attr of OTHER_ACTIVE_ATTRS) {
+        document.documentElement.removeAttribute(attr);
+      }
+      document.documentElement.setAttribute(ACTIVE_ATTR, "");
+      document.dispatchEvent(new CustomEvent(ACTIVATE_EVENT, { detail: PANEL_NAME }));
+      helpers.ensure?.();
+      helpers.refresh?.();
+    } else {
+      document.documentElement.removeAttribute(ACTIVE_ATTR);
+    }
+  };
+
+  const onOtherActivate = (event) => {
+    const detail = event.detail;
+    if (detail !== PANEL_NAME && centerOpen.get()) {
+      centerOpen.set(false);
+    }
+  };
+
+  const SIDEBAR_ROW_SELECTOR =
+    '[class*="sessionRow"], [class*="projectRow"], [class*="searchResultRow"], [class*="searchResultWorkspace"], [class*="newSession"]';
+  const onClickSidebarRow = (event) => {
+    if (!centerOpen.get()) return;
+    const target = event.target;
+    if (!target) return;
+    if (
+      target.closest("[data-dsh-bookmarks-entry]") ||
+      target.closest("." + css.footerAction) ||
+      target.closest("[data-dsh-atb-entry]") ||
+      target.closest("[data-dsh-talkmap-entry]")
+    ) {
+      return;
+    }
+    if (target.closest(SIDEBAR_ROW_SELECTOR)) {
+      centerOpen.set(false);
+    }
+  };
+
+  document.addEventListener("click", onClickSidebarRow, true);
+  document.addEventListener(ACTIVATE_EVENT, onOtherActivate);
+  const unsubscribe = centerOpen.subscribe(applyActive);
+  applyActive();
+  ensureMounted();
+
+  return () => {
+    clearInterval(retryTimer);
+    document.removeEventListener("click", onClickSidebarRow, true);
+    document.removeEventListener(ACTIVATE_EVENT, onOtherActivate);
+    waitObserver.disconnect();
+    unsubscribe();
+    root?.unmount();
+    container?.remove();
+  };
+}
+
+function mountSidebarEntry() {
+  const ICON =
+    '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill-rule="evenodd" clip-rule="evenodd" d="M15.8659 2.05975C17.2603 2.05995 18.3913 3.19096 18.3914 4.58527V5.4874C18.3914 6.02747 18.2192 6.52672 17.9303 6.93735C17.9336 6.96524 17.9388 6.99318 17.9388 7.02195V12.8884C17.9388 13.6345 17.9395 14.2379 17.8996 14.7254C17.8642 15.1593 17.7936 15.5499 17.6373 15.9141L17.5654 16.0685C17.278 16.6328 16.8405 17.1046 16.3038 17.434L16.0679 17.5661C15.66 17.7739 15.2196 17.8598 14.7237 17.9003C14.2362 17.9401 13.6327 17.9405 12.8867 17.9405H7.11122C6.36511 17.9405 5.76171 17.9401 5.27418 17.9003C4.84051 17.8649 4.44949 17.7952 4.08545 17.6391L3.93104 17.5661C3.36673 17.2785 2.89392 16.8414 2.56465 16.3044L2.43245 16.0685C2.22473 15.6608 2.13878 15.2211 2.09825 14.7254C2.05841 14.2379 2.05912 13.6345 2.05912 12.8884V7.02195C2.05912 6.99284 2.06422 6.96449 2.06758 6.93629C1.77931 6.52592 1.60858 6.02687 1.60858 5.4874V4.58527C1.60876 3.19084 2.73962 2.05975 4.1341 2.05975H15.8659ZM16.4984 7.92936C16.296 7.98169 16.0847 8.01288 15.8659 8.01291H4.1341C3.91478 8.01291 3.70246 7.98194 3.49955 7.92936V12.8884C3.49955 13.6582 3.50053 14.1927 3.53445 14.608C3.56769 15.0146 3.62923 15.244 3.71635 15.415L3.7925 15.5514C3.98339 15.8627 4.25749 16.1165 4.58464 16.2833L4.72529 16.3435C4.88095 16.3993 5.08638 16.4402 5.39158 16.4651C5.80685 16.4991 6.34138 16.5001 7.11122 16.5001H12.8867C13.6564 16.5001 14.1911 16.499 14.6063 16.4651C15.0128 16.432 15.2423 16.3703 15.4133 16.2833L15.5508 16.2061C15.8618 16.0152 16.116 15.7419 16.2827 15.415L16.3429 15.2732C16.3985 15.1177 16.4396 14.9128 16.4645 14.608C16.4985 14.1927 16.4984 13.6583 16.4984 12.8884V7.92936ZM4.1341 3.50019C3.53511 3.50019 3.0492 3.98631 3.04902 4.58527V5.4874C3.04902 6.08649 3.535 6.57248 4.1341 6.57248H15.8659C16.4648 6.57228 16.951 6.08638 16.951 5.4874V4.58527C16.9509 3.98644 16.4647 3.50038 15.8659 3.50019H4.1341Z\" fill=\"currentColor\"/><path d=\"M12.7962 12.5661V11.0832H7.20548V12.5661L12.7962 12.5661Z\" fill=\"currentColor\"/></svg>';
+
+  const sidebarRoot = () => {
+    const anchor = document.querySelector("[data-dsh-atb-entry], [data-dsh-talkmap-entry]");
+    if (anchor?.parentElement) return anchor.parentElement;
+    const column = document.querySelector('[data-pane="sidebar"], [class*="sidebarCol"], aside');
+    if (!column) return undefined;
+    const logoOwner = column.querySelector('[class*="logoRow"]')?.parentElement;
+    return logoOwner || column.firstElementChild || column;
+  };
+
+  let entry = null;
+
+  const update = () => {
+    if (!entry) return;
+    const active = centerOpen.get();
+    const nextActive = active ? "true" : "false";
+    if (entry.dataset.active !== nextActive) {
+      entry.dataset.active = nextActive;
+    }
+    const badge = entry.querySelector(".dsh-bookmarks-entry-badge");
+    if (badge && activeStore) {
+      try {
+        const count = activeStore.getSnapshot().items.size;
+        const nextText = count > 0 ? String(count) : "";
+        if (badge.textContent !== nextText) {
+          badge.textContent = nextText;
+        }
+        const nextDisplay = count > 0 ? "" : "none";
+        if (badge.style.display !== nextDisplay) {
+          badge.style.display = nextDisplay;
+        }
+      } catch {}
+    }
+  };
+
+  const ensure = () => {
+    // 严格单例：清理页面上任何重复的 entry
+    const allEntries = Array.from(document.querySelectorAll("[data-dsh-bookmarks-entry]"));
+    if (entry && document.body.contains(entry)) {
+      for (const el of allEntries) {
+        if (el !== entry) el.remove();
+      }
+      return;
+    }
+    if (allEntries.length > 0) {
+      entry = allEntries[0];
+      for (let i = 1; i < allEntries.length; i++) {
+        allEntries[i].remove();
+      }
+      return;
+    }
+
+    const root = sidebarRoot();
+    if (!root) return;
+    if (!entry) {
+      entry = document.createElement("button");
+      entry.type = "button";
+      entry.dataset.dshBookmarksEntry = "";
+      entry.className = "dsh-bookmarks-entry";
+      entry.setAttribute("aria-label", "书签中心");
+      entry.innerHTML = `<span class="dsh-bookmarks-entry-icon">${ICON}</span><span class="dsh-bookmarks-entry-label">书签中心</span><span class="dsh-bookmarks-entry-badge" style="display:none"></span>`;
+      entry.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        centerOpen.toggle();
+      });
+    }
+
+    const atb = root.querySelector("[data-dsh-atb-entry]");
+    if (atb) {
+      atb.after(entry);
+    } else {
+      const talkmap = root.querySelector("[data-dsh-talkmap-entry]");
+      if (talkmap) {
+        talkmap.after(entry);
+      } else {
+        const newBtn = root.querySelector('button[class*="newSession"]');
+        if (newBtn) {
+          newBtn.after(entry);
+        } else {
+          root.appendChild(entry);
+        }
+      }
+    }
+    update();
+  };
+
+  const observer = new MutationObserver(() => {
+    if (!entry || !document.body.contains(entry)) {
+      ensure();
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const unsubOpen = centerOpen.subscribe(update);
+  if (activeStore) {
+    activeStore.subscribe(update);
+  }
+  ensure();
+
+  return () => {
+    observer.disconnect();
+    unsubOpen();
+    entry?.remove();
+  };
 }
 
 // ── plugin body ──────────────────────────────────────────────────────────────
@@ -3381,46 +3706,13 @@ function apply(ctx) {
     },
   };
 
-  ctx.slots.inject("sidebar.footer.action", () => {
-    const dispose = ctx.slots.register(
-      {
-        name: "sidebar.footer.action",
-        id: "bookmarks",
-        order: 20,
-        locale: NS,
-        inject: () => ({
-          useBookmarks,
-          hooks: { bookmarks: store },
-          ensure: () => store.ensure(),
-          ...sessionHelpers,
-        }),
-      },
-      BookmarkCenterToggle,
-    );
-    return () => {
-      dispose();
-    };
-  });
-
-  ctx.slots.inject("shell.overlay", () => {
-    const dispose = ctx.slots.register(
-      {
-        name: "shell.overlay",
-        id: "bookmarks",
-        order: 10,
-        locale: NS,
-        inject: () => ({
-          useBookmarks,
-          hooks: { bookmarks: store },
-          ensure: () => store.ensure(),
-          ...sessionHelpers,
-        }),
-      },
-      BookmarkCenterEntry,
-    );
-    return () => {
-      dispose();
-    };
+  // Mount sidebar entry and center column view directly into the host layout
+  mountSidebarEntry();
+  mountBookmarkCenterView({
+    useBookmarks,
+    hooks: { bookmarks: store },
+    ensure: () => store.ensure(),
+    ...sessionHelpers,
   });
 }
 
