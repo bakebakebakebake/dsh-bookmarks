@@ -2620,6 +2620,9 @@ function BookmarkCenterView({ t: rawT, view, remove, update, jumpTo, getSessionI
 
   useEffect(() => {
     const onKey = (event) => {
+      // 收藏中心未打开时，绝不劫持任何全局按键
+      if (!centerOpen.get()) return;
+
       if (event.key === "Escape") {
         if (detailItem !== null) {
           setDetailItem(null);
@@ -2637,7 +2640,21 @@ function BookmarkCenterView({ t: rawT, view, remove, update, jumpTo, getSessionI
         onClose();
         return;
       }
-      if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) {
+
+      // 如果焦点在任何输入元素或富文本编辑区（包括 DSH contenteditable 输入框），放行所有按键
+      const target = event.target || document.activeElement;
+      const inEditable = Boolean(
+        target && (
+          target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          target.closest?.('[contenteditable="true"], [data-composer-input], [role="textbox"]')
+        )
+      );
+      if (inEditable) return;
+
+      if (event.key === "/") {
         event.preventDefault();
         searchInputRef.current?.focus();
       }
